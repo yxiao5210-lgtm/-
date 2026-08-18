@@ -22,6 +22,7 @@ test("one note table creates a complete four-lane chart with holds and double no
   assert.ok(ODE_TO_JOY_CHART.filter((note) => note.duration > 0).length >= 3);
   assert.ok(new Set(ODE_TO_JOY_CHART.filter((note) => note.chordId).map((note) => note.chordId)).size >= 3);
   assert.ok(SONG_END_MS > ODE_TO_JOY_CHART.at(-1).hitAt);
+  assert.deepEqual(ODE_TO_JOY_CHART.slice(0, 4).map((note) => note.pitch), [64, 64, 65, 67]);
 
   for (const [index, note] of ODE_TO_JOY_CHART.entries()) {
     if (note.duration <= 0) continue;

@@ -40,4 +40,6 @@ test("standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic 
   assert.match(html, /var toneContext/);
   assert.match(html, /toneContext\|\|\(toneContext=new C\(\)\)/);
   assert.doesNotMatch(html, /ctx\.close\(\)/);
+  assert.match(html, /tone\(note\.pitch/);
+  assert.doesNotMatch(html, /frequency\.value=\[261\.63,329\.63,392,523\.25\]\[lane\]/);
 });
