@@ -1,6 +1,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+test("a legacy mobile save with zero hearts is repaired instead of permanently locking play", async () => {
+  let resourceModule;
+  try {
+    resourceModule = await import("../lib/resource-state.mjs");
+  } catch {
+    resourceModule = undefined;
+  }
+
+  assert.equal(typeof resourceModule?.restoreResources, "function", "restoreResources must exist");
+
+  const now = 1_700_000_000_000;
+  const restored = resourceModule.restoreResources(
+    { hearts: 0, coins: 716, gems: 13, best: 98 },
+    now,
+  );
+
+  assert.equal(restored.hearts, 10);
+  assert.equal(restored.heartUpdatedAt, now);
+  assert.equal(restored.coins, 716);
+});
+
+test("spent hearts regenerate from elapsed real time", async () => {
+  const { restoreResources, HEART_REGEN_MS } = await import("../lib/resource-state.mjs");
+  const savedAt = 1_700_000_000_000;
+  const restored = restoreResources(
+    { hearts: 0, coins: 520, gems: 13, best: 0, heartUpdatedAt: savedAt },
+    savedAt + HEART_REGEN_MS * 2 + 15_000,
+  );
+
+  assert.equal(restored.hearts, 2);
+  assert.equal(restored.heartUpdatedAt, savedAt + HEART_REGEN_MS * 2);
+});
+
+test("spending a heart starts the recovery clock when the meter was full", async () => {
+  const resourceModule = await import("../lib/resource-state.mjs");
+  assert.equal(typeof resourceModule.spendHeart, "function", "spendHeart must exist");
+
+  const spent = resourceModule.spendHeart(
+    { hearts: 10, coins: 520, gems: 13, best: 0, heartUpdatedAt: 10 },
+    1_700_000_000_000,
+  );
+
+  assert.equal(spent.hearts, 9);
+  assert.equal(spent.heartUpdatedAt, 1_700_000_000_000);
+});
+
 test("tapping the hittable lane consumes the note and awards combo score", async () => {
   let gameModule;
   try {

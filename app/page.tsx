@@ -3,15 +3,16 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createGameEngine, scheduleRhythmNotes, type RhythmNote } from "../lib/game-engine.mjs";
+import { restoreResources, spendHeart } from "../lib/resource-state.mjs";
 
 type Phase = "lobby" | "playing" | "failed" | "results";
-type Resources = { hearts: number; coins: number; gems: number; best: number };
+type Resources = { hearts: number; coins: number; gems: number; best: number; heartUpdatedAt: number };
 
 const LANES = [0, 1, 2, 3];
 const KEY_LANES: Record<string, number> = { d: 0, f: 1, j: 2, k: 3 };
 const FALL_MS = 3500;
 const TARGET_Y = 83;
-const DEFAULT_RESOURCES: Resources = { hearts: 10, coins: 520, gems: 13, best: 0 };
+const DEFAULT_RESOURCES: Resources = { hearts: 10, coins: 520, gems: 13, best: 0, heartUpdatedAt: 0 };
 const LANE_PATTERN = [0, 1, 2, 3, 2, 1, 0, 2, 3, 1, 0, 3, 2, 0, 1, 3, 1, 2, 0, 3, 2, 1, 3, 0, 2, 3, 1, 0];
 const HOLD_NOTES = new Set([6, 14, 21]);
 
@@ -61,7 +62,8 @@ export default function Home() {
     const saved = localStorage.getItem("joyful-keys-resources");
     if (!saved) return;
     let restored: Resources;
-    try { restored = { ...DEFAULT_RESOURCES, ...JSON.parse(saved) }; } catch { return; }
+    try { restored = restoreResources(JSON.parse(saved), Date.now()); } catch { return; }
+    saveResources(restored);
     const frame = requestAnimationFrame(() => setResources(restored));
     return () => cancelAnimationFrame(frame);
   }, []);
@@ -74,12 +76,26 @@ export default function Home() {
     });
   }, []);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setResources((current) => {
+        const restored = restoreResources(current, Date.now());
+        if (restored.hearts === current.hearts) return current;
+        saveResources(restored);
+        return restored;
+      });
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const startRun = () => {
-    if (resources.hearts < 1) {
+    const now = Date.now();
+    const available = restoreResources(resources, now);
+    if (available.hearts < 1) {
       setNotice("体力不足，稍后会自动恢复");
       return;
     }
-    updateResources((current) => ({ ...current, hearts: current.hearts - 1 }));
+    updateResources(spendHeart(available, now));
     setPhase("playing");
   };
 
@@ -237,8 +253,10 @@ function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, s
   };
 
   const restart = () => {
-    if (resources.hearts < 1) { setPhase("lobby"); return; }
-    updateResources((current) => ({ ...current, hearts: current.hearts - 1 }));
+    const now = Date.now();
+    const available = restoreResources(resources, now);
+    if (available.hearts < 1) { setPhase("lobby"); return; }
+    updateResources(spendHeart(available, now));
     game.reset();
     startedAt.current = performance.now();
     resultCommitted.current = false;
