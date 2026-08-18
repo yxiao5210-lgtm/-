@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createGameEngine, type RhythmNote } from "../lib/game-engine.mjs";
+import { createGameEngine, scheduleRhythmNotes, type RhythmNote } from "../lib/game-engine.mjs";
 
 type Phase = "lobby" | "playing" | "failed" | "results";
 type Resources = { hearts: number; coins: number; gems: number; best: number };
@@ -15,12 +15,14 @@ const DEFAULT_RESOURCES: Resources = { hearts: 10, coins: 520, gems: 13, best: 0
 const LANE_PATTERN = [0, 1, 2, 3, 2, 1, 0, 2, 3, 1, 0, 3, 2, 0, 1, 3, 1, 2, 0, 3, 2, 1, 3, 0, 2, 3, 1, 0];
 const HOLD_NOTES = new Set([6, 14, 21]);
 
-const CHART: RhythmNote[] = LANE_PATTERN.map((lane, index) => ({
-  id: `note-${index}`,
-  lane,
-  hitAt: 1500 + index * 610,
-  duration: HOLD_NOTES.has(index) ? 820 : 0,
-}));
+const CHART: RhythmNote[] = scheduleRhythmNotes(
+  LANE_PATTERN.map((lane, index) => ({
+    id: `note-${index}`,
+    lane,
+    duration: HOLD_NOTES.has(index) ? 820 : 0,
+  })),
+  { firstHitAt: 1500, stepMs: 610, holdRecoveryMs: 300 },
+);
 
 function saveResources(resources: Resources) {
   localStorage.setItem("joyful-keys-resources", JSON.stringify(resources));

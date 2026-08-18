@@ -58,6 +58,44 @@ test("holding a long note through its end awards the hold bonus", async () => {
   assert.equal(game.getState().notes[0].status, "hit");
 });
 
+test("a scheduled long note leaves recovery time before the following note", async () => {
+  const gameModule = await import("../lib/game-engine.mjs");
+  assert.equal(
+    typeof gameModule.scheduleRhythmNotes,
+    "function",
+    "scheduleRhythmNotes must exist",
+  );
+
+  const notes = gameModule.scheduleRhythmNotes(
+    [
+      { id: "lead", lane: 0, duration: 0 },
+      { id: "hold", lane: 1, duration: 820 },
+      { id: "after", lane: 2, duration: 0 },
+    ],
+    { firstHitAt: 1500, stepMs: 610, holdRecoveryMs: 300 },
+  );
+
+  assert.deepEqual(
+    notes.map(({ id, hitAt }) => ({ id, hitAt })),
+    [
+      { id: "lead", hitAt: 1500 },
+      { id: "hold", hitAt: 2110 },
+      { id: "after", hitAt: 3230 },
+    ],
+  );
+
+  const game = gameModule.createGameEngine({ notes, hitWindowMs: 210 });
+  game.tapLane(0, 1500);
+  assert.deepEqual(game.pressLane(1, 2110), { kind: "hold-start", noteId: "hold" });
+  assert.deepEqual(game.releaseLane(1, 2930), {
+    kind: "hold-complete",
+    noteId: "hold",
+    points: 5,
+  });
+  assert.deepEqual(game.advance(2931), { kind: "tick" });
+  assert.equal(game.getState().status, "playing");
+});
+
 test("reset restores the original chart after a failed run", async () => {
   const { createGameEngine } = await import("../lib/game-engine.mjs");
   const game = createGameEngine({
