@@ -98,13 +98,13 @@ function scheduleSynthSong(songTimeMs: number, playbackRate: number) {
   return true;
 }
 
-function playHitTone(pitch = 64, long = false) {
+function playTapFeedback() {
   const context = getSharedAudioContext();
   if (!context || context.state !== "running") return;
   const now = context.currentTime; const oscillator = context.createOscillator(); const gain = context.createGain();
-  oscillator.type = "triangle"; oscillator.frequency.setValueAtTime(440 * 2 ** ((pitch - 69) / 12), now);
-  gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01); gain.gain.exponentialRampToValueAtTime(0.0001, now + (long ? 0.65 : 0.22));
-  oscillator.connect(gain).connect(context.destination); oscillator.start(now); oscillator.stop(now + (long ? 0.68 : 0.25));
+  oscillator.type = "triangle"; oscillator.frequency.setValueAtTime(900, now);
+  gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.018, now + 0.003); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+  oscillator.connect(gain).connect(context.destination); oscillator.start(now); oscillator.stop(now + 0.033);
 }
 
 function stopAudio() { sharedAudio?.pause(); stopSynth(); }
@@ -196,10 +196,10 @@ function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, s
   const failRun = useCallback((lane: number | null, label: string) => { failedSongTime.current = clock.current.pause(); stopAudio(); setFailedLane(lane); setFeedback(label); vibrate([...GAMEPLAY_TUNING.missVibrationPattern]); setPhase("failed"); }, [setPhase]);
   const recordResult = useCallback((result: HitResult, lane: number, timeMs: number) => {
     const note = result.noteId ? game.getState().notes.find((candidate) => candidate.id === result.noteId) : undefined; if (note) inputOffsets.current.push(Math.round(timeMs - note.hitAt));
-    if (result.kind === "perfect" || result.kind === "great") { const kind = result.kind; setFeedback(kind === "perfect" ? "Perfect" : "Great"); setBurst({ id: performance.now(), kind }); vibrate(kind === "perfect" ? GAMEPLAY_TUNING.perfectVibrationMs : GAMEPLAY_TUNING.greatVibrationMs); playHitTone(note?.pitch); }
-    else if (result.kind === "late") { setFeedback("稍晚"); playHitTone(note?.pitch); }
-    else if (result.kind === "chord-pending") { setFeedback("双键"); playHitTone(note?.pitch); }
-    else if (result.kind === "hold-start") { setFeedback("保持"); playHitTone(note?.pitch, true); }
+    if (result.kind === "perfect" || result.kind === "great") { const kind = result.kind; setFeedback(kind === "perfect" ? "Perfect" : "Great"); setBurst({ id: performance.now(), kind }); vibrate(kind === "perfect" ? GAMEPLAY_TUNING.perfectVibrationMs : GAMEPLAY_TUNING.greatVibrationMs); playTapFeedback(); }
+    else if (result.kind === "late") { setFeedback("稍晚"); playTapFeedback(); }
+    else if (result.kind === "chord-pending") { setFeedback("双键"); playTapFeedback(); }
+    else if (result.kind === "hold-start") { setFeedback("保持"); playTapFeedback(); }
     else if (result.kind === "hold-complete") setFeedback("长键完成");
     else if (result.kind === "miss") failRun(lane, game.getState().failureType === "hold-released-early" ? "松开太早" : "Miss");
   }, [failRun, game]);

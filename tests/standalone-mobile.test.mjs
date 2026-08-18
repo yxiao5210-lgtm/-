@@ -65,6 +65,67 @@ test("standalone build gives late double notes the low-score judgement", async (
   assert.deepEqual({ ...context.output }, { score: 2, feedback: "稍晚", failed: "" });
 });
 
+test("standalone playfield follows the playing media clock", async () => {
+  const html = await readFile(gameFile, "utf8");
+  const currentTime = html.match(/function currentTime\(\)\{[^}]+\}/)?.[0];
+  assert.ok(currentTime, "media clock function must be present");
+
+  const context = {
+    songAudio: { currentTime: 2.5 },
+    audioClockActive: true,
+    anchorSong: 36_000,
+    anchorReal: 1_000,
+    playbackRate: 1.5,
+    performance: { now: () => 99_000 },
+  };
+  vm.runInNewContext(`${currentTime};output=currentTime()`, context);
+
+  assert.equal(context.output, 38_500);
+});
+
+test("standalone hit feedback is a short neutral click instead of a second melody note", async () => {
+  const html = await readFile(gameFile, "utf8");
+  const tone = html.match(/function tone\(pitch,longTone\)\{[\s\S]*?\n {4}\}/)?.[0];
+  assert.ok(tone, "tap feedback function must be present");
+
+  const events = {};
+  function AudioContext() {
+    this.currentTime = 10;
+    this.destination = {};
+    this.createOscillator = () => {
+      const oscillator = {
+        type: "",
+        frequency: { value: 0 },
+        connect: (node) => node,
+        start: (at) => { events.start = at; },
+        stop: (at) => {
+          events.stop = at;
+          events.frequency = oscillator.frequency.value;
+          events.type = oscillator.type;
+        },
+      };
+      return oscillator;
+    };
+    this.createGain = () => ({
+      gain: {
+        setValueAtTime() {},
+        exponentialRampToValueAtTime: (value) => {
+          events.peakGain = Math.max(events.peakGain ?? 0, value);
+        },
+      },
+      connect() {},
+    });
+  }
+
+  const context = { window: { AudioContext }, toneContext: null, events };
+  vm.runInNewContext(`${tone};tone(64,true);output=events`, context);
+
+  assert.equal(context.output.frequency, 900);
+  assert.equal(context.output.type, "triangle");
+  assert.ok(context.output.stop - context.output.start <= 0.04);
+  assert.ok(context.output.peakGain <= 0.02);
+});
+
 test("standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic hook within budget", async () => {
   const html = await readFile(gameFile, "utf8");
 
