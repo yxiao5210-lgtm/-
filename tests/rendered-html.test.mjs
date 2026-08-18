@@ -24,6 +24,7 @@ test("server-renders the playable Chinese rhythm-game lobby and share metadata",
   assert.match(html, /<title>欢乐键旅 · H5 钢琴节奏游戏<\/title>/);
   assert.match(html, /<h1>欢乐键旅<\/h1>/);
   assert.match(html, /<button class="start-button">开始演奏<\/button>/);
+  assert.match(html, /体力 <b>∞<\/b>/);
   assert.match(html, /alt="粉色音乐吉祥物"/);
   assert.match(html, /src="\/assets\/melody-mascot-final\.webp"/);
   assert.doesNotMatch(html, /\/_next\/image\?/);

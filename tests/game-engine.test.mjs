@@ -190,8 +190,43 @@ test("uses configurable perfect, great, and miss boundaries", async () => {
   assert.equal(great.tapLane(0, 1150).kind, "great");
 
   const missed = createGameEngine({ notes, tuning: { perfectMs: 70, greatMs: 150, missMs: 180 } });
-  assert.equal(missed.tapLane(0, 1151).kind, "miss");
-  assert.equal(missed.getState().failureType, "timing");
+  assert.equal(missed.tapLane(0, 1151).kind, "late");
+
+  const passed = createGameEngine({ notes, tuning: { perfectMs: 70, greatMs: 150, missMs: 180 } });
+  assert.equal(passed.advance(1181).kind, "miss");
+  assert.equal(passed.getState().failureType, "late");
+});
+
+test("accepts a late tap until two thirds of the tile has crossed the line", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const notes = [{ id: "n1", lane: 0, hitAt: 1000, duration: 0 }];
+
+  const boundary = createGameEngine({ notes });
+  assert.deepEqual(boundary.tapLane(0, 1300), {
+    kind: "late",
+    noteId: "n1",
+    points: 1,
+  });
+  assert.equal(boundary.getState().status, "playing");
+
+  const passed = createGameEngine({ notes });
+  assert.equal(passed.advance(1300).kind, "tick");
+  assert.equal(passed.advance(1301).kind, "miss");
+  assert.equal(passed.getState().failureType, "late");
+});
+
+test("uses the same late boundary for the head of a long note", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const notes = [{ id: "hold", lane: 1, hitAt: 1000, duration: 600 }];
+
+  const boundary = createGameEngine({ notes });
+  assert.deepEqual(boundary.pressLane(1, 1300), {
+    kind: "hold-start",
+    noteId: "hold",
+  });
+
+  const passed = createGameEngine({ notes });
+  assert.equal(passed.advance(1301).kind, "miss");
 });
 
 test("pressing an empty lane during an active note fails immediately", async () => {

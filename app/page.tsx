@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createAudioClock, shouldEnterPlay } from "../lib/audio-clock.mjs";
 import { createGameEngine, GAMEPLAY_TUNING, type HitResult } from "../lib/game-engine.mjs";
-import { restoreResources, spendHeart } from "../lib/resource-state.mjs";
+import { restoreResources } from "../lib/resource-state.mjs";
 import { appendRunDiagnostic, createRunDiagnostic, type RunDiagnostic } from "../lib/run-diagnostics.mjs";
 import { beatToMs, createPerformanceChart, ODE_TO_JOY_NOTES, SONG_END_MS, SONG_LEAD_IN_MS } from "../lib/song-chart.mjs";
 
@@ -140,9 +140,7 @@ export default function Home() {
   }, []);
 
   const startRun = () => {
-    const now = Date.now(); const available = restoreResources(resources, now) as Resources;
-    if (available.hearts < 1) { setNotice("体力不足，稍后会自动恢复"); return; }
-    void unlockSharedAudio(); updateResources(spendHeart(available, now) as Resources); setPhase("loading");
+    void unlockSharedAudio(); setPhase("loading");
   };
 
   if (phase !== "lobby") return <PlayScreen phase={phase} setPhase={setPhase} resources={resources} updateResources={updateResources} finalScore={finalScore} setFinalScore={setFinalScore} />;
@@ -159,7 +157,7 @@ export default function Home() {
 }
 
 function ResourceBar({ resources, onNotice }: { resources: Resources; onNotice?: (text: string) => void }) {
-  return <header className="resource-bar"><button className="resource heart" onClick={() => onNotice?.("体力每局消耗 1 点")}>体力 <b>{resources.hearts}</b><span>＋</span></button><button className="resource coin" onClick={() => onNotice?.("音符币来自演奏奖励")}>音符币 <b>{resources.coins}</b><span>＋</span></button><button className="resource gem" onClick={() => onNotice?.("钻石可用于复活")}>钻石 <b>{resources.gems}</b><span>＋</span></button></header>;
+  return <header className="resource-bar"><button className="resource heart" onClick={() => onNotice?.("无限体力，随时开始演奏")}>体力 <b>∞</b><span>＋</span></button><button className="resource coin" onClick={() => onNotice?.("音符币来自演奏奖励")}>音符币 <b>{resources.coins}</b><span>＋</span></button><button className="resource gem" onClick={() => onNotice?.("钻石可用于复活")}>钻石 <b>{resources.gems}</b><span>＋</span></button></header>;
 }
 
 function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, setFinalScore }: { phase: Phase; setPhase: (phase: Phase) => void; resources: Resources; updateResources: (next: Resources | ((current: Resources) => Resources)) => void; finalScore: number; setFinalScore: (score: number) => void }) {
@@ -199,6 +197,7 @@ function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, s
   const recordResult = useCallback((result: HitResult, lane: number, timeMs: number) => {
     const note = result.noteId ? game.getState().notes.find((candidate) => candidate.id === result.noteId) : undefined; if (note) inputOffsets.current.push(Math.round(timeMs - note.hitAt));
     if (result.kind === "perfect" || result.kind === "great") { const kind = result.kind; setFeedback(kind === "perfect" ? "Perfect" : "Great"); setBurst({ id: performance.now(), kind }); vibrate(kind === "perfect" ? GAMEPLAY_TUNING.perfectVibrationMs : GAMEPLAY_TUNING.greatVibrationMs); playHitTone(note?.pitch); }
+    else if (result.kind === "late") { setFeedback("稍晚"); playHitTone(note?.pitch); }
     else if (result.kind === "chord-pending") { setFeedback("双键"); playHitTone(note?.pitch); }
     else if (result.kind === "hold-start") { setFeedback("保持"); playHitTone(note?.pitch, true); }
     else if (result.kind === "hold-complete") setFeedback("长键完成");
@@ -259,7 +258,7 @@ function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, s
   useEffect(() => { const visibility = () => { if (document.hidden) pauseRun(); }; document.addEventListener("visibilitychange", visibility); window.addEventListener("blur", pauseRun); return () => { document.removeEventListener("visibilitychange", visibility); window.removeEventListener("blur", pauseRun); }; }, [pauseRun]);
 
   const revive = () => { if (resources.gems < 5) return; updateResources((current) => ({ ...current, gems: current.gems - 5 })); game.revive(); const next = game.getState().notes.find((note) => note.status === "pending" || note.status === "chord-pending"); setFailedLane(null); setFeedback("继续"); void beginCountdown(next?.hitAt ?? Math.min(RUN_END_MS, failedSongTime.current + 3000)); };
-  const restart = () => { const now = Date.now(); const available = restoreResources(resources, now) as Resources; if (available.hearts < 1) { setPhase("lobby"); return; } updateResources(spendHeart(available, now) as Resources); game.reset(); resultCommitted.current = false; inputOffsets.current = []; frameWork.current = []; setElapsed(0); setFeedback("准备"); setFailedLane(null); setDiagnostic(null); setSoundPrompt(false); setPhase("loading"); };
+  const restart = () => { game.reset(); resultCommitted.current = false; inputOffsets.current = []; frameWork.current = []; setElapsed(0); setFeedback("准备"); setFailedLane(null); setDiagnostic(null); setSoundPrompt(false); setPhase("loading"); };
   const leaveRun = () => { stopAudio(); setPhase("lobby"); };
   const state = game.getState(); const currentStage = Math.min(3, Math.floor(elapsed / SONG_END_MS)); const mainProgress = Math.min(1, elapsed / SONG_END_MS);
 

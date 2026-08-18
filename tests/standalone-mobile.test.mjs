@@ -29,6 +29,42 @@ test("standalone build keeps mobile layout and touch input working on older brow
   assert.ok(handler.indexOf("pressLane") < handler.indexOf("setPointerCapture"));
 });
 
+test("standalone build renders infinite stamina", async () => {
+  const html = await readFile(gameFile, "utf8");
+  const resources = html.match(/var resources=\{[^;]+\};/)?.[0];
+  const resourcesHtml = html.match(/function resourcesHtml\(\)\{[^}]+\}/)?.[0];
+  assert.ok(resources && resourcesHtml, "resource renderer must be present");
+
+  const context = {};
+  vm.runInNewContext(`${resources}${resourcesHtml};output=resourcesHtml()`, context);
+  assert.match(context.output, /体力 <b>∞<\/b>/);
+});
+
+test("standalone build gives late double notes the low-score judgement", async () => {
+  const html = await readFile(gameFile, "utf8");
+  const tuning = html.match(/var GAMEPLAY_TUNING=\{[^;]+\};/)?.[0];
+  const inputRuntime = html.match(/function inWindow[\s\S]*?(?=\s*function releaseLane)/)?.[0];
+  assert.ok(tuning && inputRuntime, "standalone input runtime must be present");
+
+  const context = {};
+  vm.runInNewContext(`${tuning}
+    var now=1200,phase="playing",combo=0,score=0,feedback="",failed="";
+    var notes=[
+      {id:"left",lane:0,hitAt:1000,duration:0,chordId:"c1",status:"pending"},
+      {id:"right",lane:3,hitAt:1000,duration:0,chordId:"c1",status:"pending"}
+    ];
+    function currentTime(){return now}
+    function fail(reason){failed=reason}
+    function setFeedback(value){feedback=value}
+    function tone(){}
+    function updateHud(){}
+    ${inputRuntime}
+    pressLane(0);now=1300;pressLane(3);
+    output={score:score,feedback:feedback,failed:failed};`, context);
+
+  assert.deepEqual({ ...context.output }, { score: 2, feedback: "稍晚", failed: "" });
+});
+
 test("standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic hook within budget", async () => {
   const html = await readFile(gameFile, "utf8");
 
