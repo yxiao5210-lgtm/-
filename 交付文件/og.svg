@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#087ee8"/><stop offset=".5" stop-color="#03c9e8"/><stop offset="1" stop-color="#2027a7"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="14" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="1200" height="630" rx="42" fill="url(#bg)"/>
+  <circle cx="930" cy="285" r="220" fill="#54f7ff" opacity=".22" filter="url(#glow)"/>
+  <g transform="translate(690 56)">
+    <rect width="110" height="520" fill="#b0d8ff"/><rect x="110" width="110" height="520" fill="#fff"/><rect x="220" width="110" height="520" fill="#d8c8ff"/><rect x="330" width="110" height="520" fill="#fff"/>
+    <g fill="#080b10"><rect x="4" y="332" width="102" height="138"/><rect x="114" y="224" width="102" height="138"/><rect x="224" y="116" width="102" height="138"/><rect x="334" y="8" width="102" height="138"/></g>
+    <rect y="466" width="440" height="7" fill="#7ff7ff" filter="url(#glow)"/>
+  </g>
+  <text x="90" y="220" fill="#dfffff" font-family="Microsoft YaHei, sans-serif" font-size="92" font-weight="900">欢乐键旅</text>
+  <text x="96" y="302" fill="#fff" font-family="Microsoft YaHei, sans-serif" font-size="38">跟随《欢乐颂》 · 点击每一个节拍</text>
+  <rect x="92" y="372" width="420" height="96" rx="48" fill="#ff527e" stroke="#ffb0bf" stroke-width="8"/>
+  <text x="302" y="436" text-anchor="middle" fill="#fff" font-family="Microsoft YaHei, sans-serif" font-size="44" font-weight="900">开始演奏</text>
+</svg>
