@@ -16,3 +16,4 @@ export function loadAudioWithFallback<T>(options: {
   synthAvailable: boolean;
 }): Promise<{ mode: AudioMode; source?: string; buffer?: T; reason?: string }>;
 export function needsSoundGesture(contextState: string, elapsedMs: number): boolean;
+export function shouldEnterPlay(remainingMs: number, missWindowMs: number): boolean;

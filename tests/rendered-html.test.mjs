@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, stat } from "node:fs/promises";
+import { access, readFile, stat } from "node:fs/promises";
 import test from "node:test";
 
 async function render() {
@@ -25,17 +25,21 @@ test("server-renders the playable Chinese rhythm-game lobby and share metadata",
   assert.match(html, /<h1>欢乐键旅<\/h1>/);
   assert.match(html, /<button class="start-button">开始演奏<\/button>/);
   assert.match(html, /alt="粉色音乐吉祥物"/);
-  assert.match(html, /src="\/assets\/melody-mascot-final\.png"/);
+  assert.match(html, /src="\/assets\/melody-mascot-final\.webp"/);
   assert.doesNotMatch(html, /\/_next\/image\?/);
   assert.match(html, /property="og:image" content="http:\/\/localhost:3000\/og.png"/);
   assert.doesNotMatch(html, /codex-preview|SkeletonPreview|react-loading-skeleton/);
 });
 
-test("ships the mascot and social-preview assets without starter preview files", async () => {
-  const mascot = await stat(new URL("../public/assets/melody-mascot-final.png", import.meta.url));
+test("ships a budgeted mascot and the exact accessible playfield palette", async () => {
+  const mascot = await stat(new URL("../public/assets/melody-mascot-final.webp", import.meta.url));
   const socialCard = await stat(new URL("../public/og.png", import.meta.url));
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
-  assert.ok(mascot.size > 100_000);
+  assert.ok(mascot.size <= 150_000);
   assert.ok(socialCard.size > 100_000);
+  assert.match(css, /#B0D8FF/i);
+  assert.match(css, /#D8C8FF/i);
+  assert.match(css, /prefers-reduced-motion/);
   await assert.rejects(access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)));
 });

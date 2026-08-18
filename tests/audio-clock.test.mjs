@@ -68,3 +68,11 @@ test("requests a second sound gesture only after the unlock grace period", async
   assert.equal(needsSoundGesture("suspended", 500), false);
   assert.equal(needsSoundGesture("suspended", 501), true);
 });
+
+test("enters interactive play one miss window before countdown target", async () => {
+  const { shouldEnterPlay } = await import("../lib/audio-clock.mjs");
+
+  assert.equal(shouldEnterPlay(181, 180), false);
+  assert.equal(shouldEnterPlay(180, 180), true);
+  assert.equal(shouldEnterPlay(-1, 180), true);
+});

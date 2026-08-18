@@ -21,8 +21,9 @@ test("builds a self-contained static site that keeps the game interactive", asyn
 
   const html = await readFile(path.join(outputDir, "index.html"), "utf8");
   assert.match(html, /<button class="start-button">开始演奏<\/button>/);
-  assert.match(html, /src="\/assets\/melody-mascot-final\.png"/);
+  assert.match(html, /src="\/assets\/melody-mascot-final\.webp"/);
   assert.doesNotMatch(html, /\/_next\/image\?/);
-  assert.ok((await stat(path.join(outputDir, "assets", "melody-mascot-final.png"))).size > 100_000);
+  assert.ok((await stat(path.join(outputDir, "assets", "melody-mascot-final.webp"))).size <= 150_000);
+  assert.ok((await stat(path.join(outputDir, "audio", "ode-to-joy.mp3"))).size <= 500_000);
   assert.ok((await stat(path.join(outputDir, "_next", "static"))).isDirectory());
 });

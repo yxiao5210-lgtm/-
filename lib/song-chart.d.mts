@@ -8,3 +8,4 @@ export const ODE_TO_JOY_NOTES: readonly MelodyNote[];
 export const ODE_TO_JOY_CHART: readonly RhythmNote[];
 export const SONG_END_MS: number;
 export function beatToMs(beat: number): number;
+export function createPerformanceChart(): Array<RhythmNote & { stage: number }>;

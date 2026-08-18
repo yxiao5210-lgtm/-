@@ -2,55 +2,115 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createGameEngine, scheduleRhythmNotes, type RhythmNote } from "../lib/game-engine.mjs";
+import { createAudioClock, shouldEnterPlay } from "../lib/audio-clock.mjs";
+import { createGameEngine, GAMEPLAY_TUNING, type HitResult } from "../lib/game-engine.mjs";
 import { restoreResources, spendHeart } from "../lib/resource-state.mjs";
+import { appendRunDiagnostic, createRunDiagnostic, type RunDiagnostic } from "../lib/run-diagnostics.mjs";
+import { beatToMs, createPerformanceChart, ODE_TO_JOY_NOTES, SONG_END_MS, SONG_LEAD_IN_MS } from "../lib/song-chart.mjs";
 
-type Phase = "lobby" | "playing" | "failed" | "results";
-type Resources = { hearts: number; coins: number; gems: number; best: number; heartUpdatedAt: number };
+type Phase = "lobby" | "loading" | "countdown" | "playing" | "paused" | "failed" | "results";
+type Resources = { hearts: number; coins: number; gems: number; best: number; heartUpdatedAt: number; progress?: number };
+type AudioMode = "file" | "synth" | "silent-practice";
 
 const LANES = [0, 1, 2, 3];
 const KEY_LANES: Record<string, number> = { d: 0, f: 1, j: 2, k: 3 };
 const FALL_MS = 3500;
 const TARGET_Y = 83;
-const DEFAULT_RESOURCES: Resources = { hearts: 10, coins: 520, gems: 13, best: 0, heartUpdatedAt: 0 };
-const LANE_PATTERN = [0, 1, 2, 3, 2, 1, 0, 2, 3, 1, 0, 3, 2, 0, 1, 3, 1, 2, 0, 3, 2, 1, 3, 0, 2, 3, 1, 0];
-const HOLD_NOTES = new Set([6, 14, 21]);
+const RUN_CHART = createPerformanceChart();
+const RUN_END_MS = SONG_END_MS * 4;
+const DEFAULT_RESOURCES: Resources = { hearts: 10, coins: 520, gems: 13, best: 0, heartUpdatedAt: 0, progress: 0 };
+const AUDIO_URLS = ["/audio/ode-to-joy.mp3", "/audio/ode-to-joy.ogg"];
 
-const CHART: RhythmNote[] = scheduleRhythmNotes(
-  LANE_PATTERN.map((lane, index) => ({
-    id: `note-${index}`,
-    lane,
-    duration: HOLD_NOTES.has(index) ? 820 : 0,
-  })),
-  { firstHitAt: 1500, stepMs: 610, holdRecoveryMs: 300 },
-);
+let sharedAudio: HTMLAudioElement | null = null;
+let sharedAudioContext: AudioContext | null = null;
+let scheduledSynthNodes: OscillatorNode[] = [];
 
-function saveResources(resources: Resources) {
-  localStorage.setItem("joyful-keys-resources", JSON.stringify(resources));
+function saveResources(resources: Resources) { localStorage.setItem("joyful-keys-resources", JSON.stringify(resources)); }
+
+function getSharedAudio() {
+  if (!sharedAudio) { sharedAudio = new Audio(); sharedAudio.preload = "auto"; sharedAudio.playsInline = true; }
+  return sharedAudio;
 }
 
-function playPianoTone(lane: number, long = false) {
+function getSharedAudioContext() {
+  if (sharedAudioContext) return sharedAudioContext;
   const AudioCtor = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtor) return;
-  const context = new AudioCtor();
-  const now = context.currentTime;
-  const gain = context.createGain();
-  const oscillator = context.createOscillator();
-  const frequencies = [261.63, 329.63, 392, 523.25];
-  oscillator.type = "triangle";
-  oscillator.frequency.setValueAtTime(frequencies[lane], now);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.18, now + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + (long ? 0.7 : 0.32));
-  oscillator.connect(gain).connect(context.destination);
-  oscillator.start(now);
-  oscillator.stop(now + (long ? 0.74 : 0.36));
-  oscillator.addEventListener("ended", () => context.close());
+  if (!AudioCtor) return null;
+  sharedAudioContext = new AudioCtor();
+  return sharedAudioContext;
 }
 
-declare global {
-  interface Window { webkitAudioContext?: typeof AudioContext }
+async function unlockSharedAudio() {
+  const context = getSharedAudioContext();
+  if (context?.state === "suspended") await context.resume().catch(() => undefined);
+  const audio = getSharedAudio();
+  if (!audio.src) { audio.src = AUDIO_URLS[0]; audio.load(); }
+  audio.volume = 0.001;
+  await audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.volume = 1; }).catch(() => undefined);
 }
+
+function waitForAudio(audio: HTMLAudioElement, source: string) {
+  return new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      window.clearTimeout(timeout); audio.removeEventListener("canplay", ready); audio.removeEventListener("error", failed);
+      if (error) reject(error); else resolve();
+    };
+    const ready = () => finish();
+    const failed = () => finish(new Error(`无法加载 ${source}`));
+    const timeout = window.setTimeout(() => finish(new Error(`加载超时 ${source}`)), 8000);
+    audio.addEventListener("canplay", ready, { once: true }); audio.addEventListener("error", failed, { once: true });
+    audio.src = source; audio.load();
+    if (audio.readyState >= 3) finish();
+  });
+}
+
+async function prepareEncodedAudio() {
+  const audio = getSharedAudio();
+  let lastError = new Error("没有可用音频");
+  for (const source of AUDIO_URLS) {
+    try { await waitForAudio(audio, source); return audio; }
+    catch (error) { lastError = error instanceof Error ? error : lastError; }
+  }
+  throw lastError;
+}
+
+function stopSynth() {
+  for (const oscillator of scheduledSynthNodes) { try { oscillator.stop(); } catch { /* already stopped */ } }
+  scheduledSynthNodes = [];
+}
+
+function scheduleSynthSong(songTimeMs: number, playbackRate: number) {
+  const context = getSharedAudioContext();
+  if (!context) return false;
+  stopSynth();
+  const stageStart = Math.floor(songTimeMs / SONG_END_MS) * SONG_END_MS;
+  const withinStage = songTimeMs - stageStart;
+  for (const note of ODE_TO_JOY_NOTES) {
+    const noteAt = beatToMs(note.beat);
+    if (noteAt < withinStage) continue;
+    const startsAt = context.currentTime + (noteAt - withinStage) / 1000 / playbackRate;
+    const duration = Math.max(0.18, note.durationBeats * 0.5 / playbackRate);
+    const oscillator = context.createOscillator(); const gain = context.createGain();
+    oscillator.type = "triangle"; oscillator.frequency.setValueAtTime(440 * 2 ** ((note.pitch - 69) / 12), startsAt);
+    gain.gain.setValueAtTime(0.0001, startsAt); gain.gain.exponentialRampToValueAtTime(0.1 * note.velocity, startsAt + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, startsAt + duration);
+    oscillator.connect(gain).connect(context.destination); oscillator.start(startsAt); oscillator.stop(startsAt + duration + 0.02); scheduledSynthNodes.push(oscillator);
+  }
+  return true;
+}
+
+function playHitTone(lane: number, long = false) {
+  const context = getSharedAudioContext();
+  if (!context || context.state !== "running") return;
+  const now = context.currentTime; const oscillator = context.createOscillator(); const gain = context.createGain();
+  oscillator.type = "triangle"; oscillator.frequency.setValueAtTime([261.63, 329.63, 392, 523.25][lane], now);
+  gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01); gain.gain.exponentialRampToValueAtTime(0.0001, now + (long ? 0.65 : 0.22));
+  oscillator.connect(gain).connect(context.destination); oscillator.start(now); oscillator.stop(now + (long ? 0.68 : 0.25));
+}
+
+function stopAudio() { sharedAudio?.pause(); stopSynth(); }
+function vibrate(pattern: number | number[]) { if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(pattern); }
+
+declare global { interface Window { webkitAudioContext?: typeof AudioContext } }
 
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("lobby");
@@ -59,250 +119,168 @@ export default function Home() {
   const [finalScore, setFinalScore] = useState(0);
 
   useEffect(() => {
-    const saved = localStorage.getItem("joyful-keys-resources");
-    if (!saved) return;
+    const savedText = localStorage.getItem("joyful-keys-resources");
+    if (!savedText) return;
     let restored: Resources;
-    try { restored = restoreResources(JSON.parse(saved), Date.now()); } catch { return; }
-    saveResources(restored);
-    const frame = requestAnimationFrame(() => setResources(restored));
-    return () => cancelAnimationFrame(frame);
+    try { const saved = JSON.parse(savedText); restored = { ...restoreResources(saved, Date.now()), progress: saved.progress ?? 0 }; } catch { return; }
+    saveResources(restored); const frame = requestAnimationFrame(() => setResources(restored)); return () => cancelAnimationFrame(frame);
   }, []);
 
   const updateResources = useCallback((next: Resources | ((current: Resources) => Resources)) => {
-    setResources((current) => {
-      const resolved = typeof next === "function" ? next(current) : next;
-      saveResources(resolved);
-      return resolved;
-    });
+    setResources((current) => { const resolved = typeof next === "function" ? next(current) : next; saveResources(resolved); return resolved; });
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setResources((current) => {
-        const restored = restoreResources(current, Date.now());
-        if (restored.hearts === current.hearts) return current;
-        saveResources(restored);
-        return restored;
-      });
-    }, 30_000);
+    const timer = window.setInterval(() => setResources((current) => {
+      const restored = restoreResources(current, Date.now()) as Resources;
+      if (restored.hearts === current.hearts) return current;
+      const next = { ...restored, progress: current.progress ?? 0 }; saveResources(next); return next;
+    }), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
   const startRun = () => {
-    const now = Date.now();
-    const available = restoreResources(resources, now);
-    if (available.hearts < 1) {
-      setNotice("体力不足，稍后会自动恢复");
-      return;
-    }
-    updateResources(spendHeart(available, now));
-    setPhase("playing");
+    const now = Date.now(); const available = restoreResources(resources, now) as Resources;
+    if (available.hearts < 1) { setNotice("体力不足，稍后会自动恢复"); return; }
+    void unlockSharedAudio(); updateResources(spendHeart(available, now) as Resources); setPhase("loading");
   };
 
-  if (phase !== "lobby") {
-    return (
-      <PlayScreen
-        phase={phase}
-        setPhase={setPhase}
-        resources={resources}
-        updateResources={updateResources}
-        finalScore={finalScore}
-        setFinalScore={setFinalScore}
-      />
-    );
-  }
+  if (phase !== "lobby") return <PlayScreen phase={phase} setPhase={setPhase} resources={resources} updateResources={updateResources} finalScore={finalScore} setFinalScore={setFinalScore} />;
 
-  return (
-    <main className="game-shell">
-      <section className="lobby" aria-label="钢琴节奏游戏大厅">
-        <ResourceBar resources={resources} onNotice={setNotice} />
-        <div className="title-lockup"><p className="eyebrow">MUSIC JOURNEY</p><h1>欢乐键旅</h1><p>距下个称号 <strong>6 / 7</strong></p></div>
-        <aside className="side-actions left-actions" aria-label="快捷入口">
-          <button onClick={() => setNotice(`历史最高分 ${resources.best}`)}>排行</button>
-          <button onClick={() => setNotice("今日礼物等待领取")}>礼物<i /></button>
-          <button onClick={() => setNotice("你有一封新邮件")}>邮件<i /></button>
-        </aside>
-        <aside className="side-actions right-actions"><button onClick={() => setNotice("手速测试：保持节奏，连续命中")}>手速<i /></button></aside>
-        <div className="mascot-stage">
-          <div className="stage-rings" />
-          <Image src="/assets/melody-mascot-final.png" alt="粉色音乐吉祥物" width={1086} height={1448} priority unoptimized className="mascot" />
-        </div>
-        <section className="song-panel" aria-label="当前曲目">
-          <div className="song-stars" aria-hidden="true"><span /><span /><span /></div>
-          <div className="song-row"><button aria-label="上一首" onClick={() => setNotice("当前试玩曲目：欢乐颂")}>‹</button><h2>4. 欢乐颂</h2><button aria-label="下一首" onClick={() => setNotice("完成欢乐颂后解锁下一首")}>›</button></div>
-          <div className="primary-row">
-            <button className="orb" onClick={() => setNotice("天赋：完美判定得分提高")}>天赋</button>
-            <button className="start-button" onClick={startRun}>开始演奏</button>
-            <button className="orb" onClick={() => setNotice("曲库：欢乐颂已选中")}>曲库</button>
-          </div>
-        </section>
-        <div className="world-channel" role="status">{notice}</div>
-        <nav className="bottom-nav" aria-label="主要导航"><button className="active">钢琴之旅</button><button onClick={() => setNotice("竞技排位将在后续开放")}>竞技排位</button><button onClick={() => setNotice("家族频道暂无新消息")}>家族<i /></button><button onClick={() => setNotice("已装备元气粉套装")}>皮肤<i /></button></nav>
-      </section>
-    </main>
-  );
+  return <main className="game-shell"><section className="lobby" aria-label="钢琴节奏游戏大厅">
+    <ResourceBar resources={resources} onNotice={setNotice} />
+    <div className="title-lockup"><p className="eyebrow">MUSIC JOURNEY</p><h1>欢乐键旅</h1><p>距下个称号 <strong>6 / 7</strong></p></div>
+    <aside className="side-actions left-actions" aria-label="快捷入口"><button onClick={() => setNotice(`历史最高分 ${resources.best}`)}>排行</button><button onClick={() => setNotice("今日礼物等待领取")}>礼物<i /></button><button onClick={() => setNotice("你有一封新邮件")}>邮件<i /></button></aside>
+    <aside className="side-actions right-actions"><button onClick={() => setNotice("手速测试：保持节奏，连续命中")}>手速<i /></button></aside>
+    <div className="mascot-stage"><div className="stage-rings" /><Image src="/assets/melody-mascot-final.webp" alt="粉色音乐吉祥物" width={700} height={933} priority unoptimized className="mascot" /></div>
+    <section className="song-panel" aria-label="当前曲目"><div className="song-stars" aria-hidden="true"><span /><span /><span /></div><div className="song-row"><button aria-label="上一首" onClick={() => setNotice("当前试玩曲目：欢乐颂")}>‹</button><h2>4. 欢乐颂</h2><button aria-label="下一首" onClick={() => setNotice("完成欢乐颂后解锁下一首")}>›</button></div><div className="primary-row"><button className="orb" onClick={() => setNotice("天赋：完美判定得分提高")}>天赋</button><button className="start-button" onClick={startRun}>开始演奏</button><button className="orb" onClick={() => setNotice("曲库：欢乐颂已选中")}>曲库</button></div></section>
+    <div className="world-channel" role="status">{notice}</div><nav className="bottom-nav" aria-label="主要导航"><button className="active">钢琴之旅</button><button onClick={() => setNotice("竞技排位将在后续开放")}>竞技排位</button><button onClick={() => setNotice("家族频道暂无新消息")}>家族<i /></button><button onClick={() => setNotice("已装备元气粉套装")}>皮肤<i /></button></nav>
+  </section></main>;
 }
 
 function ResourceBar({ resources, onNotice }: { resources: Resources; onNotice?: (text: string) => void }) {
-  return (
-    <header className="resource-bar">
-      <button className="resource heart" onClick={() => onNotice?.("体力每局消耗 1 点")}>体力 <b>{resources.hearts}</b><span>＋</span></button>
-      <button className="resource coin" onClick={() => onNotice?.("音符币来自演奏奖励")}>音符币 <b>{resources.coins}</b><span>＋</span></button>
-      <button className="resource gem" onClick={() => onNotice?.("钻石可用于复活")}>钻石 <b>{resources.gems}</b><span>＋</span></button>
-    </header>
-  );
+  return <header className="resource-bar"><button className="resource heart" onClick={() => onNotice?.("体力每局消耗 1 点")}>体力 <b>{resources.hearts}</b><span>＋</span></button><button className="resource coin" onClick={() => onNotice?.("音符币来自演奏奖励")}>音符币 <b>{resources.coins}</b><span>＋</span></button><button className="resource gem" onClick={() => onNotice?.("钻石可用于复活")}>钻石 <b>{resources.gems}</b><span>＋</span></button></header>;
 }
 
-function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, setFinalScore }: {
-  phase: Phase;
-  setPhase: (phase: Phase) => void;
-  resources: Resources;
-  updateResources: (next: Resources | ((current: Resources) => Resources)) => void;
-  finalScore: number;
-  setFinalScore: (score: number) => void;
-}) {
-  const game = useMemo(() => createGameEngine({ notes: CHART, hitWindowMs: 210 }), []);
-  const [elapsed, setElapsed] = useState(0);
-  const [feedback, setFeedback] = useState("准备");
-  const [renderVersion, setRenderVersion] = useState(0);
-  const startedAt = useRef(0);
-  const failedAt = useRef(0);
-  const resultCommitted = useRef(false);
+function PlayScreen({ phase, setPhase, resources, updateResources, finalScore, setFinalScore }: { phase: Phase; setPhase: (phase: Phase) => void; resources: Resources; updateResources: (next: Resources | ((current: Resources) => Resources)) => void; finalScore: number; setFinalScore: (score: number) => void }) {
+  const game = useMemo(() => createGameEngine({ notes: RUN_CHART, tuning: GAMEPLAY_TUNING }), []);
+  const clock = useRef(createAudioClock());
+  const [audioMode, setAudioMode] = useState<AudioMode>("file"); const audioModeRef = useRef<AudioMode>("file");
+  const [elapsed, setElapsed] = useState(0); const [countdown, setCountdown] = useState(3); const [feedback, setFeedback] = useState("准备");
+  const [burst, setBurst] = useState<{ id: number; kind: "perfect" | "great" } | null>(null); const [failedLane, setFailedLane] = useState<number | null>(null);
+  const [soundPrompt, setSoundPrompt] = useState(false); const [loadError, setLoadError] = useState(""); const [diagnostic, setDiagnostic] = useState<RunDiagnostic | null>(null);
+  const activePointers = useRef(new Map<number, number>()); const countdownTarget = useRef(SONG_LEAD_IN_MS); const stageRef = useRef(0); const failedSongTime = useRef(0); const resultCommitted = useRef(false);
+  const inputOffsets = useRef<number[]>([]); const frameWork = useRef<number[]>([]); const lastCalibration = useRef(0);
+
+  const stageRate = useCallback((stage: number) => stage === 0 ? 1 : game.getStageRate(stage - 1), [game]);
+  const playFrom = useCallback(async (songTimeMs: number) => {
+    const stage = Math.min(3, Math.max(0, Math.floor(songTimeMs / SONG_END_MS))); const rate = stageRate(stage); stageRef.current = stage;
+    if (audioModeRef.current === "file") { const audio = getSharedAudio(); audio.currentTime = Math.max(0, songTimeMs - stage * SONG_END_MS) / 1000; audio.playbackRate = rate; await audio.play(); }
+    else if (audioModeRef.current === "synth") { const context = getSharedAudioContext(); if (!context) throw new Error("当前浏览器不支持 WebAudio"); if (context.state === "suspended") await context.resume(); scheduleSynthSong(songTimeMs, rate); }
+    clock.current.start(songTimeMs, rate);
+  }, [stageRate]);
+
+  const beginCountdown = useCallback(async (targetSongTime: number) => {
+    const stageStart = Math.floor(targetSongTime / SONG_END_MS) * SONG_END_MS; const startAt = Math.max(stageStart, targetSongTime - 3000);
+    try { await playFrom(startAt); countdownTarget.current = targetSongTime; setCountdown(Math.max(1, Math.ceil((targetSongTime - startAt) / 1000))); setSoundPrompt(false); setPhase("countdown"); }
+    catch (error) { clock.current.pause(); setLoadError(error instanceof Error ? error.message : "声音没有启动"); setSoundPrompt(true); setPhase("loading"); }
+  }, [playFrom, setPhase]);
+
+  useEffect(() => {
+    if (phase !== "loading" || soundPrompt) return;
+    let cancelled = false;
+    void prepareEncodedAudio().then(() => { if (cancelled) return; audioModeRef.current = "file"; setAudioMode("file"); return beginCountdown(SONG_LEAD_IN_MS); }).catch((error) => {
+      if (cancelled) return; const mode: AudioMode = getSharedAudioContext() ? "synth" : "silent-practice"; audioModeRef.current = mode; setAudioMode(mode); setLoadError(error instanceof Error ? `${error.message}，已切换${mode === "synth" ? "合成音" : "无声练习"}` : "已切换音频降级"); return beginCountdown(SONG_LEAD_IN_MS);
+    });
+    return () => { cancelled = true; };
+  }, [beginCountdown, phase, soundPrompt]);
+
+  const failRun = useCallback((lane: number | null, label: string) => { failedSongTime.current = clock.current.pause(); stopAudio(); setFailedLane(lane); setFeedback(label); vibrate([...GAMEPLAY_TUNING.missVibrationPattern]); setPhase("failed"); }, [setPhase]);
+  const recordResult = useCallback((result: HitResult, lane: number, timeMs: number) => {
+    const note = result.noteId ? game.getState().notes.find((candidate) => candidate.id === result.noteId) : undefined; if (note) inputOffsets.current.push(Math.round(timeMs - note.hitAt));
+    if (result.kind === "perfect" || result.kind === "great") { const kind = result.kind; setFeedback(kind === "perfect" ? "Perfect" : "Great"); setBurst({ id: performance.now(), kind }); vibrate(kind === "perfect" ? GAMEPLAY_TUNING.perfectVibrationMs : GAMEPLAY_TUNING.greatVibrationMs); playHitTone(lane); }
+    else if (result.kind === "chord-pending") { setFeedback("双键"); playHitTone(lane); }
+    else if (result.kind === "hold-start") { setFeedback("保持"); playHitTone(lane, true); }
+    else if (result.kind === "hold-complete") setFeedback("长键完成");
+    else if (result.kind === "miss") failRun(lane, game.getState().failureType === "hold-released-early" ? "松开太早" : "Miss");
+  }, [failRun, game]);
 
   const commitResults = useCallback(() => {
-    const score = game.getState().score;
-    setFinalScore(score);
+    const score = game.getState().score; setFinalScore(score);
     if (!resultCommitted.current) {
       resultCommitted.current = true;
-      updateResources((current) => ({ ...current, coins: current.coins + score * 2, best: Math.max(current.best, score) }));
+      if (audioModeRef.current !== "silent-practice") updateResources((current) => ({ ...current, coins: current.coins + score * 2, best: Math.max(current.best, score), progress: Math.max(current.progress ?? 0, 4) }));
+      const nextDiagnostic = createRunDiagnostic({ viewport: { width: window.innerWidth, height: window.innerHeight }, userAgent: navigator.userAgent, inputOffsets: inputOffsets.current, frameWorkMs: frameWork.current, audioDriftMs: audioModeRef.current === "file" ? clock.current.songTime() - (stageRef.current * SONG_END_MS + getSharedAudio().currentTime * 1000) : 0, failureType: game.getState().failureType, tuning: { ...GAMEPLAY_TUNING }, feel: {} });
+      let history: RunDiagnostic[] = []; try { history = JSON.parse(localStorage.getItem("rhythm-run-diagnostics") ?? "[]"); } catch { history = []; }
+      localStorage.setItem("rhythm-run-diagnostics", JSON.stringify(appendRunDiagnostic(history, nextDiagnostic))); window.dispatchEvent(new CustomEvent("rhythm:run-complete", { detail: nextDiagnostic })); setDiagnostic(nextDiagnostic);
     }
-    setPhase("results");
+    stopAudio(); setPhase("results");
   }, [game, setFinalScore, setPhase, updateResources]);
 
   useEffect(() => {
-    if (phase !== "playing") return;
-    if (!startedAt.current) startedAt.current = performance.now();
+    if (phase !== "playing" && phase !== "countdown") return;
     let frame = 0;
-    const draw = (now: number) => {
-      const time = now - startedAt.current;
+    let interactive = phase === "playing";
+    const draw = () => {
+      const workStarted = performance.now(); let time = clock.current.songTime(); const stage = Math.min(3, Math.floor(time / SONG_END_MS));
+      if (stage !== stageRef.current) void playFrom(time).catch(() => { audioModeRef.current = getSharedAudioContext() ? "synth" : "silent-practice"; setAudioMode(audioModeRef.current); void playFrom(time); });
+      if (audioModeRef.current === "file" && time - lastCalibration.current >= 1000) { lastCalibration.current = time; const mediaTime = stageRef.current * SONG_END_MS + getSharedAudio().currentTime * 1000; const correction = clock.current.calibrate(mediaTime); if (correction.kind !== "stable") time = mediaTime; }
       setElapsed(time);
-      const state = game.getState();
-      const event = game.advance(time);
-      if (event.kind === "miss") {
-        failedAt.current = now;
-        setFeedback("漏键");
-        setRenderVersion((value) => value + 1);
-        setPhase("failed");
-        return;
+      if (!interactive) {
+        const remaining = countdownTarget.current - time;
+        setCountdown(Math.max(1, Math.ceil(remaining / 1000)));
+        if (shouldEnterPlay(remaining, GAMEPLAY_TUNING.missMs)) { interactive = true; setPhase("playing"); }
       }
-      const allResolved = state.notes.every((note) => note.status === "hit" || note.status === "missed");
-      if (allResolved && time > CHART.at(-1)!.hitAt + 900) { commitResults(); return; }
-      setRenderVersion((value) => value + 1);
-      frame = requestAnimationFrame(draw);
+      if (interactive) {
+        const result = game.advance(time);
+        if (result.kind === "miss") { const missed = game.getState().notes.find((note) => note.id === result.noteId); failRun(missed?.lane ?? null, "漏键"); return; }
+        if (result.kind === "hold-complete") setFeedback("长键完成");
+        if (time >= RUN_END_MS && game.getState().notes.every((note) => note.status === "hit" || note.status === "missed")) { commitResults(); return; }
+      }
+      if (frameWork.current.length < 1200) frameWork.current.push(performance.now() - workStarted); frame = requestAnimationFrame(draw);
     };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
-  }, [commitResults, game, phase, setPhase]);
+    frame = requestAnimationFrame(draw); return () => cancelAnimationFrame(frame);
+  }, [commitResults, failRun, game, phase, playFrom, setPhase]);
 
-  const actOnResult = useCallback((result: { kind: string; points?: number }, lane: number) => {
-    if (result.kind === "perfect" || result.kind === "great") {
-      setFeedback(result.kind === "perfect" ? "完美" : "很棒");
-      playPianoTone(lane);
-    } else if (result.kind === "hold-start") {
-      setFeedback("保持");
-      playPianoTone(lane, true);
-    } else if (result.kind === "hold-complete") {
-      setFeedback("长键完成");
-    } else if (result.kind === "empty") {
-      setFeedback("等待节拍");
-    } else if (result.kind === "miss") {
-      failedAt.current = performance.now();
-      setFeedback("松开太早");
-      setPhase("failed");
-    }
-    setRenderVersion((value) => value + 1);
-  }, [setPhase]);
-
-  const pressLane = useCallback((lane: number) => {
-    if (phase !== "playing") return;
-    actOnResult(game.pressLane(lane, performance.now() - startedAt.current), lane);
-  }, [actOnResult, game, phase]);
-  const releaseLane = useCallback((lane: number) => {
-    if (phase !== "playing") return;
-    const result = game.releaseLane(lane, performance.now() - startedAt.current);
-    if (result.kind !== "empty") actOnResult(result, lane);
-  }, [actOnResult, game, phase]);
+  const pressLane = useCallback((lane: number) => { if (phase !== "playing") return; const time = clock.current.songTime(); recordResult(game.pressLane(lane, time), lane, time); }, [game, phase, recordResult]);
+  const releaseLane = useCallback((lane: number, cancelled = false) => { if (phase !== "playing") return; const time = clock.current.songTime(); const result = cancelled ? game.cancelLane(lane, time) : game.releaseLane(lane, time); if (result.kind !== "empty") recordResult(result, lane, time); }, [game, phase, recordResult]);
 
   useEffect(() => {
-    const down = (event: KeyboardEvent) => { const lane = KEY_LANES[event.key.toLowerCase()]; if (lane !== undefined && !event.repeat) pressLane(lane); };
-    const up = (event: KeyboardEvent) => { const lane = KEY_LANES[event.key.toLowerCase()]; if (lane !== undefined) releaseLane(lane); };
-    window.addEventListener("keydown", down); window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+    const down = (event: KeyboardEvent) => { const lane = KEY_LANES[event.key.toLowerCase()]; if (lane !== undefined && !event.repeat) pressLane(lane); }; const up = (event: KeyboardEvent) => { const lane = KEY_LANES[event.key.toLowerCase()]; if (lane !== undefined) releaseLane(lane); };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up); return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
   }, [pressLane, releaseLane]);
 
-  const state = game.getState();
-  void renderVersion;
+  const pauseRun = useCallback(() => {
+    if (phase !== "playing") return;
+    for (const lane of activePointers.current.values()) releaseLane(lane, true); activePointers.current.clear();
+    if (game.getState().status === "failed") return; game.pause(); failedSongTime.current = clock.current.pause(); stopAudio(); setPhase("paused");
+  }, [game, phase, releaseLane, setPhase]);
 
-  const revive = () => {
-    if (resources.gems < 5) return;
-    updateResources((current) => ({ ...current, gems: current.gems - 5 }));
-    game.revive();
-    startedAt.current += performance.now() - failedAt.current;
-    setFeedback("继续");
-    setPhase("playing");
-  };
+  useEffect(() => { const visibility = () => { if (document.hidden) pauseRun(); }; document.addEventListener("visibilitychange", visibility); window.addEventListener("blur", pauseRun); return () => { document.removeEventListener("visibilitychange", visibility); window.removeEventListener("blur", pauseRun); }; }, [pauseRun]);
 
-  const restart = () => {
-    const now = Date.now();
-    const available = restoreResources(resources, now);
-    if (available.hearts < 1) { setPhase("lobby"); return; }
-    updateResources(spendHeart(available, now));
-    game.reset();
-    startedAt.current = performance.now();
-    resultCommitted.current = false;
-    setElapsed(0);
-    setFeedback("准备");
-    setPhase("playing");
-  };
+  const revive = () => { if (resources.gems < 5) return; updateResources((current) => ({ ...current, gems: current.gems - 5 })); game.revive(); const next = game.getState().notes.find((note) => note.status === "pending" || note.status === "chord-pending"); setFailedLane(null); setFeedback("继续"); void beginCountdown(next?.hitAt ?? Math.min(RUN_END_MS, failedSongTime.current + 3000)); };
+  const restart = () => { const now = Date.now(); const available = restoreResources(resources, now) as Resources; if (available.hearts < 1) { setPhase("lobby"); return; } updateResources(spendHeart(available, now) as Resources); game.reset(); resultCommitted.current = false; inputOffsets.current = []; frameWork.current = []; setElapsed(0); setFeedback("准备"); setFailedLane(null); setDiagnostic(null); setSoundPrompt(false); setPhase("loading"); };
+  const leaveRun = () => { stopAudio(); setPhase("lobby"); };
+  const state = game.getState(); const currentStage = Math.min(3, Math.floor(elapsed / SONG_END_MS)); const mainProgress = Math.min(1, elapsed / SONG_END_MS);
 
-  if (phase === "results") {
-    return <Results score={finalScore} resources={resources} onRestart={restart} onLobby={() => setPhase("lobby")} />;
-  }
+  if (phase === "results") return <Results score={finalScore} resources={resources} diagnostic={diagnostic} onRestart={restart} onLobby={leaveRun} />;
 
-  return (
-    <main className="game-shell">
-      <section className="playfield" aria-label="四轨钢琴块谱面">
-        <div className="play-topbar"><button onClick={() => setPhase("lobby")} aria-label="返回大厅">‹</button><div><span>欢乐颂</span><small>最高 {resources.best}</small></div><b>{state.score}</b></div>
-        <div className="combo"><strong>{state.combo}</strong><span>{feedback}</span><i className={state.combo >= 12 ? "lit" : ""} /><i className={state.combo >= 24 ? "lit" : ""} /><i className={state.combo >= 36 ? "lit" : ""} /></div>
-        <div className="lanes">
-          {LANES.map((lane) => (
-            <button key={lane} className="lane" aria-label={`第 ${lane + 1} 轨`} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); pressLane(lane); }} onPointerUp={() => releaseLane(lane)} onPointerCancel={() => releaseLane(lane)}>
-              {state.notes.filter((note) => note.lane === lane && (note.status === "pending" || note.status === "holding")).map((note) => {
-                const top = TARGET_Y - ((note.hitAt - elapsed) / FALL_MS) * 105;
-                const height = note.duration ? 15 + (note.duration / FALL_MS) * 105 : 13.5;
-                return <span key={note.id} className={`tile ${note.duration ? "long" : ""} ${note.status === "holding" ? "holding" : ""}`} style={{ "--tile-top": `${top}%`, "--tile-height": `${height}%` } as React.CSSProperties}>{note.status === "holding" && <em />}</span>;
-              })}
-              <span className="hit-pad">{["D", "F", "J", "K"][lane]}</span>
-            </button>
-          ))}
-          <div className="hit-line" />
-        </div>
-        {elapsed < 950 && phase === "playing" && <div className="start-banner">开始</div>}
-        {phase === "failed" && <div className="modal-shade"><div className="revive-card"><p>还差 <strong>{Math.max(0, resources.best - state.score)}</strong> 分就能超越</p><h2>演奏中断</h2><button className="revive-button" onClick={revive} disabled={resources.gems < 5}>钻石复活 <span>5</span></button><button className="skip-button" onClick={commitResults}>跳过并结算</button></div></div>}
-      </section>
-    </main>
-  );
+  return <main className="game-shell"><section className={`playfield stage-${currentStage}`} aria-label="四轨钢琴块谱面">
+    <div className="play-topbar"><button onClick={leaveRun} aria-label="返回大厅">‹</button><div><span>欢乐颂</span><small>{audioMode === "silent-practice" ? "无声练习 · 不计奖励" : `最高 ${resources.best}`}</small></div><b>{state.score}</b></div>
+    <div className="combo"><strong>{state.combo}</strong><span>{feedback}</span>{currentStage === 0 ? [1 / 3, 2 / 3, 1].map((threshold) => <i key={threshold} className={mainProgress >= threshold ? "lit" : ""} />) : [1, 2, 3].map((crown) => <i key={crown} className={`crown ${currentStage >= crown ? "lit" : ""}`} />)}</div>
+    <div className="lanes">{LANES.map((lane) => <button key={lane} className={`lane lane-${lane} ${failedLane === lane ? "missed" : ""}`} aria-label={`第 ${lane + 1} 轨`} onContextMenu={(event) => event.preventDefault()} onPointerDown={(event) => { event.preventDefault(); activePointers.current.set(event.pointerId, lane); pressLane(lane); try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* judgement already happened */ } }} onPointerUp={(event) => { releaseLane(lane); activePointers.current.delete(event.pointerId); }} onPointerCancel={(event) => { releaseLane(lane, true); activePointers.current.delete(event.pointerId); }}>
+      {state.notes.filter((note) => note.lane === lane && (note.status === "pending" || note.status === "holding" || note.status === "chord-pending")).map((note) => { const top = TARGET_Y - ((note.hitAt - elapsed) / FALL_MS) * 105; if (top < -40 || top > 125) return null; const height = note.duration ? 15 + (note.duration / FALL_MS) * 105 : 13.5; return <span key={note.id} className={`tile ${note.duration ? "long" : ""} ${note.chordId ? "double" : ""} ${note.status === "holding" ? "holding" : ""}`} style={{ "--tile-top": `${top}%`, "--tile-height": `${height}%` } as React.CSSProperties}>{note.status === "holding" && <em />}</span>; })}<span className="hit-pad">{["D", "F", "J", "K"][lane]}</span>
+    </button>)}<div className="hit-line" /></div>
+    {burst && <div key={burst.id} className={`judgement-burst ${burst.kind}`}><b>{burst.kind === "perfect" ? "Perfect" : "Great"}</b>{Array.from({ length: burst.kind === "perfect" ? 12 : 6 }, (_, index) => <i key={index} style={{ "--particle": index } as React.CSSProperties} />)}</div>}
+    {phase === "countdown" && <div className="countdown" aria-live="assertive">{countdown}</div>}
+    {phase === "loading" && <div className="modal-shade"><div className="loading-card"><h2>{soundPrompt ? "点击开启声音" : "正在准备音乐"}</h2><p>{loadError || "音乐与谱面正在校准"}</p>{soundPrompt && <button onClick={() => { void unlockSharedAudio().then(() => beginCountdown(countdownTarget.current)); }}>开启并继续</button>}</div></div>}
+    {phase === "paused" && <div className="modal-shade"><div className="revive-card"><h2>演奏已暂停</h2><button className="revive-button" onClick={() => { game.resume(); void beginCountdown(failedSongTime.current); }}>3 秒后继续</button><button className="skip-button" onClick={leaveRun}>返回大厅</button></div></div>}
+    {phase === "failed" && <div className="modal-shade"><div className="revive-card"><p>本局得分 <strong>{state.score}</strong></p><h2>演奏中断</h2><button className="revive-button" onClick={revive} disabled={resources.gems < 5}>钻石复活 <span>5</span></button><button className="skip-button" onClick={commitResults}>跳过并结算</button></div></div>}
+  </section></main>;
 }
 
-function Results({ score, resources, onRestart, onLobby }: { score: number; resources: Resources; onRestart: () => void; onLobby: () => void }) {
-  const progress = Math.min(100, Math.round((score / Math.max(1, CHART.length * 3)) * 100));
-  return (
-    <main className="game-shell"><section className="results-screen">
-      <ResourceBar resources={resources} />
-      <div className="result-title"><span>欢乐颂</span><p>得分</p><strong>{score}</strong><small>历史最高 {resources.best}</small></div>
-      <div className="rank-row"><article><b>柚子</b><span>71 分</span></article><article className="you"><b>你</b><span>{score} 分</span></article><article><b>秋水</b><span>54 分</span></article></div>
-      <div className="reward-card"><div><Image src="/assets/melody-mascot-final.png" alt="音乐伙伴" width={1086} height={1448} unoptimized /><span>伙伴默契</span></div><div className="progress"><i style={{ width: `${progress}%` }} /><b>{progress}%</b></div><p>音符币 +{score * 2}</p></div>
-      <div className="result-actions"><button onClick={onLobby}>返回大厅</button><button className="restart" onClick={onRestart}>重新挑战</button></div>
-    </section></main>
-  );
+function Results({ score, resources, diagnostic, onRestart, onLobby }: { score: number; resources: Resources; diagnostic: RunDiagnostic | null; onRestart: () => void; onLobby: () => void }) {
+  const [feel, setFeel] = useState({ timing: "合适", strictness: "合适" }); const [copied, setCopied] = useState(false); const progress = Math.min(100, Math.round((resources.progress ?? 0) / 4 * 100));
+  const copyDiagnostic = async () => { if (!diagnostic) return; const text = JSON.stringify({ ...diagnostic, feel }, null, 2); try { await navigator.clipboard.writeText(text); } catch { const area = document.createElement("textarea"); area.value = text; document.body.appendChild(area); area.select(); document.execCommand("copy"); area.remove(); } setCopied(true); };
+  return <main className="game-shell"><section className="results-screen"><ResourceBar resources={resources} /><div className="result-title"><span>欢乐颂</span><p>得分</p><strong>{score}</strong><small>历史最高 {resources.best}</small></div><div className="rank-row"><article><b>柚子</b><span>710 分</span></article><article className="you"><b>你</b><span>{score} 分</span></article><article><b>秋水</b><span>540 分</span></article></div><div className="reward-card"><div><Image src="/assets/melody-mascot-final.webp" alt="音乐伙伴" width={700} height={933} unoptimized /><span>伙伴默契</span></div><div className="progress"><i style={{ width: `${progress}%` }} /><b>{progress}%</b></div><p>音符币 +{score * 2}</p></div><section className="feel-panel" aria-label="自愿手感反馈"><div>{["偏早", "合适", "偏晚"].map((value) => <button key={value} className={feel.timing === value ? "selected" : ""} onClick={() => setFeel({ ...feel, timing: value })}>{value}</button>)}</div><div>{["太严", "合适", "太松"].map((value) => <button key={value} className={feel.strictness === value ? "selected" : ""} onClick={() => setFeel({ ...feel, strictness: value })}>{value}</button>)}</div><button className="copy-diagnostic" onClick={copyDiagnostic}>{copied ? "诊断已复制" : "一键复制诊断 JSON"}</button></section><div className="result-actions"><button onClick={onLobby}>返回大厅</button><button className="restart" onClick={onRestart}>重新挑战</button></div></section></main>;
 }
