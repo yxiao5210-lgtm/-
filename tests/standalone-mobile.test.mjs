@@ -29,6 +29,26 @@ test("standalone build keeps mobile layout and touch input working on older brow
   assert.ok(handler.indexOf("pressLane") < handler.indexOf("setPointerCapture"));
 });
 
+test("standalone pointer cancellation does not release a held note early", async () => {
+  const html = await readFile(gameFile, "utf8");
+  const releaseLane = html.match(/function releaseLane\(lane(?:,cancelled)?\)\{[\s\S]*?\n    \}/)?.[0];
+  assert.ok(releaseLane, "hold release handler must be present");
+
+  const context = {};
+  vm.runInNewContext(`
+    var phase="playing", failure="", now=1_100;
+    var notes=[{lane:1,status:"holding",hitAt:1_000,duration:800}];
+    var GAMEPLAY_TUNING={holdReleaseMs:120};
+    function currentTime(){return now}
+    function fail(reason){failure=reason}
+    function completeHold(note){note.status="hit"}
+    ${releaseLane}
+    releaseLane(1,true);
+    output={status:notes[0].status,failure:failure};`, context);
+
+  assert.deepEqual({ ...context.output }, { status: "holding", failure: "" });
+});
+
 test("standalone build renders infinite stamina", async () => {
   const html = await readFile(gameFile, "utf8");
   const resources = html.match(/var resources=\{[^;]+\};/)?.[0];

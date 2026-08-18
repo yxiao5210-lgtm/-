@@ -97,7 +97,8 @@
         var lane=document.createElement("button");lane.className="lane";lane.setAttribute("aria-label","第 "+(l+1)+" 轨");lane.dataset.lane=l;
         lane.innerHTML='<span class="key">'+["D","F","J","K"][l]+'</span>';
         lane.onpointerdown=function(e){this.classList.add("pressed");pressLane(+this.dataset.lane);try{this.setPointerCapture(e.pointerId)}catch(error){}};
-        lane.onpointerup=lane.onpointercancel=function(){this.classList.remove("pressed");releaseLane(+this.dataset.lane)};
+        lane.onpointerup=function(){this.classList.remove("pressed");releaseLane(+this.dataset.lane)};
+        lane.onpointercancel=function(){this.classList.remove("pressed");releaseLane(+this.dataset.lane,true)};
         lanes.appendChild(lane);
       }
       for(var n=0;n<notes.length;n++){
@@ -120,8 +121,8 @@
       else{var points=error<=GAMEPLAY_TUNING.perfectMs?3:error<=GAMEPLAY_TUNING.greatMs?2:1;note.status="hit";combo++;score+=points;setFeedback(points===3?"Perfect":points===2?"Great":"稍晚");tone(note.pitch,false)}
       updateHud();
     }
-    function releaseLane(lane){
-      if(phase!=="playing")return;
+    function releaseLane(lane,cancelled){
+      if(cancelled||phase!=="playing")return;
       var t=currentTime(),note=null;
       for(var i=0;i<notes.length;i++)if(notes[i].lane===lane&&notes[i].status==="holding"){note=notes[i];break}
       if(!note)return;
