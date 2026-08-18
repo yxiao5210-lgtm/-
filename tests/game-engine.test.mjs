@@ -178,3 +178,147 @@ test("revive resumes from the next pending note without restoring the missed not
   assert.equal(game.getState().notes[0].status, "missed");
   assert.equal(game.getState().notes[1].status, "pending");
 });
+
+test("uses configurable perfect, great, and miss boundaries", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const notes = [{ id: "n1", lane: 0, hitAt: 1000, duration: 0 }];
+
+  const perfect = createGameEngine({ notes, tuning: { perfectMs: 70, greatMs: 150, missMs: 180 } });
+  assert.equal(perfect.tapLane(0, 1070).kind, "perfect");
+
+  const great = createGameEngine({ notes, tuning: { perfectMs: 70, greatMs: 150, missMs: 180 } });
+  assert.equal(great.tapLane(0, 1150).kind, "great");
+
+  const missed = createGameEngine({ notes, tuning: { perfectMs: 70, greatMs: 150, missMs: 180 } });
+  assert.equal(missed.tapLane(0, 1151).kind, "miss");
+  assert.equal(missed.getState().failureType, "timing");
+});
+
+test("pressing an empty lane during an active note fails immediately", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [{ id: "n1", lane: 1, hitAt: 1000, duration: 0 }],
+  });
+
+  assert.deepEqual(game.tapLane(0, 1000), {
+    kind: "miss",
+    noteId: "n1",
+  });
+  assert.equal(game.getState().status, "failed");
+  assert.equal(game.getState().failureType, "wrong-lane");
+});
+
+test("completes a double note in either lane order at the chord boundary", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const notes = [
+    { id: "left", lane: 0, hitAt: 1000, duration: 0, chordId: "c1" },
+    { id: "right", lane: 3, hitAt: 1000, duration: 0, chordId: "c1" },
+  ];
+  for (const [first, second] of [[0, 3], [3, 0]]) {
+    const game = createGameEngine({ notes });
+    assert.deepEqual(game.tapLane(first, 1000), {
+      kind: "chord-pending",
+      noteId: first === 0 ? "left" : "right",
+      chordId: "c1",
+    });
+    const result = game.tapLane(second, 1120);
+    assert.equal(result.kind, "great");
+    assert.equal(result.points, 4);
+    assert.equal(game.getState().notes.every((note) => note.status === "hit"), true);
+  }
+});
+
+test("fails when the second lane of a double note misses its window", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [
+      { id: "left", lane: 0, hitAt: 1000, duration: 0, chordId: "c1" },
+      { id: "right", lane: 3, hitAt: 1000, duration: 0, chordId: "c1" },
+    ],
+  });
+  game.tapLane(0, 1000);
+
+  assert.equal(game.advance(1121).kind, "miss");
+  assert.equal(game.getState().failureType, "missing-chord");
+});
+
+test("fails a double note when its second press arrives after 120ms", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [
+      { id: "left", lane: 0, hitAt: 1000, duration: 0, chordId: "c1" },
+      { id: "right", lane: 3, hitAt: 1000, duration: 0, chordId: "c1" },
+    ],
+  });
+  game.tapLane(0, 1000);
+
+  assert.equal(game.tapLane(3, 1121).kind, "miss");
+  assert.equal(game.getState().failureType, "missing-chord");
+});
+
+test("uses the hold release tolerance and fails cancelled holds", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const note = [{ id: "hold", lane: 1, hitAt: 1000, duration: 600 }];
+  const boundary = createGameEngine({ notes: note, tuning: { holdReleaseMs: 120 } });
+  boundary.pressLane(1, 1000);
+  assert.equal(boundary.releaseLane(1, 1480).kind, "hold-complete");
+
+  const early = createGameEngine({ notes: note, tuning: { holdReleaseMs: 120 } });
+  early.pressLane(1, 1000);
+  assert.equal(early.releaseLane(1, 1479).kind, "miss");
+  assert.equal(early.getState().failureType, "hold-released-early");
+
+  const cancelled = createGameEngine({ notes: note });
+  cancelled.pressLane(1, 1000);
+  assert.equal(cancelled.cancelLane(1, 1200).kind, "miss");
+  assert.equal(cancelled.getState().failureType, "input-cancelled");
+});
+
+test("ignores scoring input after failure", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [
+      { id: "missed", lane: 0, hitAt: 1000, duration: 0 },
+      { id: "next", lane: 1, hitAt: 1500, duration: 0 },
+    ],
+  });
+  game.tapLane(3, 1000);
+
+  assert.equal(game.tapLane(1, 1500).kind, "idle");
+  assert.equal(game.getState().score, 0);
+});
+
+test("pauses judgement and resumes without consuming notes", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [{ id: "n1", lane: 0, hitAt: 1000, duration: 0 }],
+  });
+
+  assert.equal(game.pause().kind, "paused");
+  assert.equal(game.advance(5000).kind, "idle");
+  assert.equal(game.getState().notes[0].status, "pending");
+  assert.equal(game.resume().kind, "resumed");
+  assert.equal(game.tapLane(0, 1000).kind, "perfect");
+});
+
+test("completes a held note once its tail crosses the line", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({
+    notes: [{ id: "hold", lane: 2, hitAt: 1000, duration: 600 }],
+  });
+  game.pressLane(2, 1000);
+
+  assert.deepEqual(game.advance(1600), {
+    kind: "hold-complete",
+    noteId: "hold",
+    points: 5,
+  });
+  assert.equal(game.getState().score, 5);
+});
+
+test("returns the configured crown speed and clamps invalid indexes", async () => {
+  const { createGameEngine } = await import("../lib/game-engine.mjs");
+  const game = createGameEngine({ notes: [], tuning: { crownRates: [1.1, 1.2, 1.3] } });
+
+  assert.deepEqual([-1, 0, 1, 2, 9].map(game.getStageRate), [1.1, 1.1, 1.2, 1.3, 1.3]);
+});
