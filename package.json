@@ -10,7 +10,7 @@
     "build": "vinext build",
     "build:vercel": "npm run build && node scripts/build-static.mjs",
     "start": "vinext start",
-    "test": "npm run build && node --test tests/game-engine.test.mjs tests/rendered-html.test.mjs tests/static-export.test.mjs",
+    "test": "npm run build && node --test tests/game-engine.test.mjs tests/rendered-html.test.mjs tests/static-export.test.mjs tests/standalone-mobile.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"
   },
