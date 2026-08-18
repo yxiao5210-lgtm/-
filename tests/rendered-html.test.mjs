@@ -25,6 +25,8 @@ test("server-renders the playable Chinese rhythm-game lobby and share metadata",
   assert.match(html, /<h1>欢乐键旅<\/h1>/);
   assert.match(html, /<button class="start-button">开始演奏<\/button>/);
   assert.match(html, /alt="粉色音乐吉祥物"/);
+  assert.match(html, /src="\/assets\/melody-mascot-final\.png"/);
+  assert.doesNotMatch(html, /\/_next\/image\?/);
   assert.match(html, /property="og:image" content="http:\/\/localhost:3000\/og.png"/);
   assert.doesNotMatch(html, /codex-preview|SkeletonPreview|react-loading-skeleton/);
 });

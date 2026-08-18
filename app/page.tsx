@@ -125,7 +125,7 @@ export default function Home() {
         <aside className="side-actions right-actions"><button onClick={() => setNotice("手速测试：保持节奏，连续命中")}>手速<i /></button></aside>
         <div className="mascot-stage">
           <div className="stage-rings" />
-          <Image src="/assets/melody-mascot-final.png" alt="粉色音乐吉祥物" width={1086} height={1448} priority className="mascot" />
+          <Image src="/assets/melody-mascot-final.png" alt="粉色音乐吉祥物" width={1086} height={1448} priority unoptimized className="mascot" />
         </div>
         <section className="song-panel" aria-label="当前曲目">
           <div className="song-stars" aria-hidden="true"><span /><span /><span /></div>
@@ -301,7 +301,7 @@ function Results({ score, resources, onRestart, onLobby }: { score: number; reso
       <ResourceBar resources={resources} />
       <div className="result-title"><span>欢乐颂</span><p>得分</p><strong>{score}</strong><small>历史最高 {resources.best}</small></div>
       <div className="rank-row"><article><b>柚子</b><span>71 分</span></article><article className="you"><b>你</b><span>{score} 分</span></article><article><b>秋水</b><span>54 分</span></article></div>
-      <div className="reward-card"><div><Image src="/assets/melody-mascot-final.png" alt="音乐伙伴" width={1086} height={1448} /><span>伙伴默契</span></div><div className="progress"><i style={{ width: `${progress}%` }} /><b>{progress}%</b></div><p>音符币 +{score * 2}</p></div>
+      <div className="reward-card"><div><Image src="/assets/melody-mascot-final.png" alt="音乐伙伴" width={1086} height={1448} unoptimized /><span>伙伴默契</span></div><div className="progress"><i style={{ width: `${progress}%` }} /><b>{progress}%</b></div><p>音符币 +{score * 2}</p></div>
       <div className="result-actions"><button onClick={onLobby}>返回大厅</button><button className="restart" onClick={onRestart}>重新挑战</button></div>
     </section></main>
   );
