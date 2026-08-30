@@ -21,6 +21,14 @@
     .mermaid { overflow-x: auto; padding: 24px 0; text-align: center; background: #fff; border-radius: 12px; }
     #mermaid-fallback { padding: 16px; border-radius: 12px; border: 1px dashed #5fa7d5; line-height: 1.8; }
     .legend { color: #b8cfe5; font-size: .9rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+    .readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
+    .metric { padding: 10px; border-radius: 8px; background: #071a33; }
+    .metric b { display: block; font-size: 1.1rem; color: #79d8ff; }
+    .histogram { display: flex; gap: 3px; height: 48px; align-items: end; margin-top: 12px; }
+    .histogram i { flex: 1; min-width: 4px; background: #5fd4ff; border-radius: 3px 3px 0 0; }
+    output { color: #c9edff; font-weight: 800; }
+    .result { min-height: 28px; margin: 10px 0 0; font-size: 1.15rem; font-weight: 900; }
     button, input { accent-color: #63c7ff; }
     button { cursor: pointer; border: 1px solid #55c6ff; border-radius: 8px; padding: 8px 12px; color: #04101f; background: #9fe4ff; font-weight: 800; }
     button:hover { background: #d3f4ff; }
@@ -75,8 +83,42 @@
     </section>
     <section id="demos">
       <h2>可交互 Demo</h2>
-      <div class="demo" id="sync-demo"><h3>Demo 1：音画同步</h3><button type="button">开始</button><input type="range" min="0" max="200" value="0"></div>
-      <div class="demo" id="judgement-demo"><h3>Demo 2：判定窗口</h3><button type="button">模拟点击</button></div>
+      <div class="demo" id="sync-demo">
+        <h3>Demo 1：音画同步测试</h3>
+        <p>以音频时间轴为主时钟，实时测量渲染采样与模拟音频的误差。目标：P95 &lt; 50ms。</p>
+        <div class="controls">
+          <button type="button" id="sync-start">开始采样</button>
+          <button type="button" data-sync-preset="normal">正常</button>
+          <button type="button" data-sync-preset="delayed">模拟延迟</button>
+          <button type="button" data-sync-preset="heavy">模拟负载</button>
+          <label>偏移 <input id="sync-offset" type="range" min="-100" max="200" value="0"> <output id="sync-offset-value">0ms</output></label>
+        </div>
+        <div class="readout">
+          <div class="metric">渲染时间<b id="render-time">0.0ms</b></div>
+          <div class="metric">音频时间<b id="audio-time">0.0ms</b></div>
+          <div class="metric">同步误差<b id="sync-error">0.0ms</b></div>
+          <div class="metric">P95<b id="sync-p95">0.0ms</b></div>
+        </div>
+        <div class="histogram" id="sync-histogram" aria-label="延迟分布直方图"></div>
+      </div>
+      <div class="demo" id="judgement-demo">
+        <h3>Demo 2：判定窗口测试</h3>
+        <p>拖动或选择偏差后判定：Perfect ±70ms、Great ±150ms、Miss ±300ms。</p>
+        <div class="controls">
+          <label>点击偏差 <input id="judge-offset" type="range" min="-350" max="350" value="0"> <output id="judge-offset-value">0ms</output></label>
+          <button type="button" id="judge-current">判定当前偏差</button>
+          <button type="button" data-judge-offset="0">Perfect</button>
+          <button type="button" data-judge-offset="100">Great</button>
+          <button type="button" data-judge-offset="240">Miss</button>
+          <button type="button" id="judge-rapid">连续点击</button>
+        </div>
+        <div class="readout">
+          <div class="metric">得分<b id="judgement-score">0</b></div>
+          <div class="metric">连击<b id="judgement-combo">0</b></div>
+          <div class="metric">当前偏差<b id="judgement-offset">0ms</b></div>
+        </div>
+        <p class="result" id="judgement-result" aria-live="polite">等待输入</p>
+      </div>
       <div class="demo" id="stress-demo"><h3>Demo 3：性能压力</h3><button type="button">渲染</button></div>
     </section>
     <section id="performance"><h2>性能数据</h2></section>
@@ -92,6 +134,89 @@
         diagram.hidden = true;
         fallback.hidden = false;
       });
+
+    const byId = (id) => document.getElementById(id);
+    const percentile = (values, ratio) => {
+      if (!values.length) return 0;
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * ratio))];
+    };
+
+    const syncState = { running: false, frame: 0, origin: 0, offset: 0, jitter: 1, busyMs: 0, samples: [] };
+    function renderHistogram(samples) {
+      const bins = Array(12).fill(0);
+      samples.forEach((sample) => {
+        const index = Math.max(0, Math.min(11, Math.floor((sample + 120) / 20)));
+        bins[index] += 1;
+      });
+      const high = Math.max(1, ...bins);
+      byId('sync-histogram').innerHTML = bins.map((count) => '<i style="height:' + Math.max(4, count / high * 48) + 'px"></i>').join('');
+    }
+    function startSyncDemo() {
+      syncState.running = !syncState.running;
+      byId('sync-start').textContent = syncState.running ? '停止采样' : '开始采样';
+      if (syncState.running) {
+        syncState.origin = performance.now();
+        const sample = () => {
+          if (!syncState.running) return;
+          const renderClock = performance.now() - syncState.origin;
+          const audioClock = renderClock + syncState.offset + Math.sin(renderClock / 240) * syncState.jitter;
+          const until = performance.now() + syncState.busyMs;
+          while (performance.now() < until) { /* intentional local load simulation */ }
+          const error = audioClock - renderClock;
+          syncState.samples.push(error);
+          if (syncState.samples.length > 120) syncState.samples.shift();
+          byId('render-time').textContent = renderClock.toFixed(1) + 'ms';
+          byId('audio-time').textContent = audioClock.toFixed(1) + 'ms';
+          byId('sync-error').textContent = error.toFixed(1) + 'ms';
+          byId('sync-p95').textContent = percentile(syncState.samples.map(Math.abs), .95).toFixed(1) + 'ms';
+          renderHistogram(syncState.samples);
+          syncState.frame = requestAnimationFrame(sample);
+        };
+        syncState.frame = requestAnimationFrame(sample);
+      } else {
+        cancelAnimationFrame(syncState.frame);
+      }
+    }
+    byId('sync-start').addEventListener('click', startSyncDemo);
+    byId('sync-offset').addEventListener('input', (event) => {
+      syncState.offset = Number(event.target.value);
+      byId('sync-offset-value').textContent = syncState.offset + 'ms';
+    });
+    document.querySelectorAll('[data-sync-preset]').forEach((button) => button.addEventListener('click', () => {
+      const presets = { normal: [0, 1, 0], delayed: [80, 12, 0], heavy: [20, 20, 8] };
+      [syncState.offset, syncState.jitter, syncState.busyMs] = presets[button.dataset.syncPreset];
+      byId('sync-offset').value = String(syncState.offset);
+      byId('sync-offset-value').textContent = syncState.offset + 'ms';
+    }));
+
+    const judgementState = { score: 0, combo: 0 };
+    function judgeOffset(offsetMs) {
+      const absolute = Math.abs(offsetMs);
+      const result = absolute <= 70 ? 'Perfect' : absolute <= 150 ? 'Great' : absolute <= 300 ? 'Miss' : 'Fail';
+      const points = result === 'Perfect' ? 3 : result === 'Great' ? 2 : 0;
+      judgementState.score += points;
+      judgementState.combo = points ? judgementState.combo + 1 : 0;
+      byId('judgement-score').textContent = String(judgementState.score);
+      byId('judgement-combo').textContent = String(judgementState.combo);
+      byId('judgement-offset').textContent = offsetMs + 'ms';
+      byId('judgement-result').textContent = result;
+      return result;
+    }
+    const judgeInput = byId('judge-offset');
+    judgeInput.addEventListener('input', () => { byId('judge-offset-value').textContent = judgeInput.value + 'ms'; });
+    byId('judge-current').addEventListener('click', () => judgeOffset(Number(judgeInput.value)));
+    document.querySelectorAll('[data-judge-offset]').forEach((button) => button.addEventListener('click', () => judgeOffset(Number(button.dataset.judgeOffset))));
+    byId('judge-rapid').addEventListener('click', () => [0, 60, 100, 240].forEach(judgeOffset));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && syncState.running) {
+        cancelAnimationFrame(syncState.frame);
+      } else if (!document.hidden && syncState.running) {
+        syncState.running = false;
+        startSyncDemo();
+      }
+    });
   </script>
 </body>
 </html>

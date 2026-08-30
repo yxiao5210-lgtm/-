@@ -40,3 +40,16 @@ test('architecture page documents the supplied Mermaid graph and core timing alg
   assert.match(html, /Miss.*300ms/);
   assert.match(html, /音符表.*轨道/);
 });
+
+test('sync and judgement demos expose isolated runnable controls', async () => {
+  const html = await readPage();
+
+  for (const name of ['startSyncDemo', 'judgeOffset', 'sync-histogram', 'sync-p95', 'judgement-combo', 'Miss']) {
+    assert.match(html, new RegExp(name));
+  }
+
+  assert.match(html, /data-sync-preset=["']heavy["']/);
+  assert.match(html, /data-judge-offset=["']-?\d+["']/);
+  assert.match(html, /visibilitychange/);
+  assert.match(html, /70.*150.*300/s);
+});
