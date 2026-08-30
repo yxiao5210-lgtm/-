@@ -156,7 +156,46 @@
         </tbody>
       </table>
     </section>
-    <section id="adr"><h2>技术决策记录（ADR）</h2></section>
+    <section id="adr">
+      <p class="eyebrow">Architecture decision records</p>
+      <h2>技术决策记录（ADR）</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>为什么选择H5而非原生？</h3>
+          <p>跨平台部署成本低，链接即可分享；不要求安装，适合面试展示和真实玩家试玩。</p>
+        </article>
+        <article class="card">
+          <h3>为什么Pointer Events而非Touch Events？</h3>
+          <p>统一触摸、鼠标与触控笔输入，天然携带 pointerId，更适合多指轨道判定与取消处理。</p>
+        </article>
+        <article class="card">
+          <h3>为什么保留单文件版？</h3>
+          <p>一个 HTML 即可转发、离线演示且不依赖构建工具；模块版继续承担可维护性。</p>
+        </article>
+      </div>
+      <h3>执行检查清单</h3>
+      <div class="grid">
+        <div class="card">
+          <h3>功能测试</h3>
+          <label><input type="checkbox"> 三个 Demo 独立运行、互不干扰</label><br>
+          <label><input type="checkbox"> Mermaid 图正确渲染或显示后备文本</label><br>
+          <label><input type="checkbox"> 控件可点击/拖动，性能数据实时更新</label>
+        </div>
+        <div class="card">
+          <h3>兼容性测试 <span class="pending">未验证</span></h3>
+          <label><input type="checkbox"> Chrome桌面版</label><br>
+          <label><input type="checkbox"> Safari移动版</label><br>
+          <label><input type="checkbox"> 微信内置浏览器</label><br>
+          <label><input type="checkbox"> 国产浏览器</label>
+        </div>
+        <div class="card">
+          <h3>性能与边界</h3>
+          <label><input type="checkbox"> 1000 DOM 音符时 FPS &gt; 30</label><br>
+          <label><input type="checkbox"> 页面加载时间 &lt; 3s</label><br>
+          <label><input type="checkbox"> 极端参数、连续操作、页面隐藏/显示切换</label>
+        </div>
+      </div>
+    </section>
   </main>
   <script type="module">
     const fallback = document.querySelector('#mermaid-fallback');

@@ -65,3 +65,18 @@ test('stress demo measures DOM notes and identifies measurement limits', async (
   assert.match(html, /帧耗时代理/);
   assert.match(html, /120 visual notes/);
 });
+
+test('architecture page records decisions and leaves device checks honest', async () => {
+  const html = await readPage();
+
+  for (const heading of ['为什么选择H5而非原生？', '为什么Pointer Events而非Touch Events？', '为什么保留单文件版？']) {
+    assert.match(html, new RegExp(heading));
+  }
+
+  for (const browser of ['Chrome桌面版', 'Safari移动版', '微信内置浏览器', '国产浏览器']) {
+    assert.match(html, new RegExp(browser));
+  }
+
+  assert.match(html, /type=["']checkbox["']/);
+  assert.match(html, /未验证/);
+});
