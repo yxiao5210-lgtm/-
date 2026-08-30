@@ -8,3 +8,4 @@ coverage/
 pages-dist/
 交付文件/欢乐键旅-单文件版.html
 package-lock.json
+next-env.d.ts
