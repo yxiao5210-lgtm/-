@@ -9,6 +9,15 @@ async function readPage() {
   return readFile(pagePath, 'utf8');
 }
 
+test('Pages build contract publishes the game and technical pages', async () => {
+  const packageJson = JSON.parse(await readFile(resolve(process.cwd(), 'package.json'), 'utf8'));
+  const script = await readFile(resolve(process.cwd(), 'scripts', 'build-pages.mjs'), 'utf8');
+
+  assert.match(packageJson.scripts['build:pages'], /build:standalone/);
+  assert.match(script, /pages-dist/);
+  assert.match(script, /engineering\.html/);
+});
+
 test('engineering page documents the verified baseline and engineering sections', async () => {
   const html = await readPage();
 

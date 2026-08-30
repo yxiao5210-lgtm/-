@@ -10,6 +10,7 @@
     "build": "vinext build",
     "build:vercel": "npm run build && node scripts/build-static.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
+    "build:pages": "npm run build:standalone && node scripts/build-pages.mjs",
     "start": "vinext start",
     "test": "npm run build && node --test tests/game-engine.test.mjs tests/song-chart.test.mjs tests/audio-clock.test.mjs tests/run-diagnostics.test.mjs tests/rendered-html.test.mjs tests/static-export.test.mjs tests/standalone-mobile.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
