@@ -18,6 +18,22 @@ test('Pages build contract publishes the game and technical pages', async () => 
   assert.match(script, /engineering\.html/);
 });
 
+test('quality gates provide formatting, coverage, and local hook contracts', async () => {
+  const packageJson = JSON.parse(await readFile(resolve(process.cwd(), 'package.json'), 'utf8'));
+  const prettier = await readFile(resolve(process.cwd(), 'prettier.config.mjs'), 'utf8');
+  const staged = await readFile(resolve(process.cwd(), 'lint-staged.config.mjs'), 'utf8');
+  const preCommit = await readFile(resolve(process.cwd(), '.husky', 'pre-commit'), 'utf8');
+  const prePush = await readFile(resolve(process.cwd(), '.husky', 'pre-push'), 'utf8');
+
+  for (const name of ['format', 'format:check', 'test:coverage', 'prepare']) {
+    assert.ok(packageJson.scripts[name], 'missing script: ' + name);
+  }
+  assert.match(prettier, /printWidth/);
+  assert.match(staged, /prettier/);
+  assert.match(preCommit, /lint-staged/);
+  assert.match(prePush, /test:coverage/);
+});
+
 test('engineering page documents the verified baseline and engineering sections', async () => {
   const html = await readPage();
 
@@ -28,7 +44,15 @@ test('engineering page documents the verified baseline and engineering sections'
   for (const id of ['coverage', 'cicd', 'quality', 'docs']) {
     assert.ok(html.includes('id="' + id + '"') || html.includes("id='" + id + "'"));
   }
-  for (const term of ['c8', 'GitHub Actions', 'Prettier', 'Husky', 'JSDoc', 'ADR', 'song-chart.mjs']) {
+  for (const term of [
+    'c8',
+    'GitHub Actions',
+    'Prettier',
+    'Husky',
+    'JSDoc',
+    'ADR',
+    'song-chart.mjs',
+  ]) {
     assert.match(html, new RegExp(term));
   }
 });

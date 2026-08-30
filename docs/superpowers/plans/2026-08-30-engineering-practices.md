@@ -24,9 +24,11 @@
 ### Task 1: Repair the existing lint baseline
 
 **Files:**
+
 - Modify: tests/standalone-mobile.test.mjs
 
 **Interfaces:**
+
 - Produces: npm run lint exits zero without changing the test assertion meaning.
 
 - [ ] **Step 1: Run the existing lint command as the red check**
@@ -38,9 +40,9 @@ Expected: FAIL on tests/standalone-mobile.test.mjs with no-regex-spaces.
 
 Replace the repeated literal-space portion of the assertion with a quantified whitespace-safe literal, for example:
 
-~~~js
+```js
 assert.match(html, /touch-action: none;.{4}user-select: none;/s);
-~~~
+```
 
 Use the exact existing assertion context; do not broaden its expected behavior.
 
@@ -51,31 +53,33 @@ Expected: lint exits zero and the standalone tests pass.
 
 - [ ] **Step 4: Commit**
 
-~~~bash
+```bash
 git add tests/standalone-mobile.test.mjs
 git commit -m "fix: restore lint-clean standalone assertion"
-~~~
+```
 
 ### Task 2: Create deterministic Pages output
 
 **Files:**
+
 - Create: scripts/build-pages.mjs
 - Modify: package.json
 - Modify: .gitignore
 - Create: tests/engineering-practices.test.mjs
 
 **Interfaces:**
+
 - Produces: npm run build:pages creates pages-dist/index.html, architecture.html, engineering.html, 404.html, and og.svg.
 
 - [ ] **Step 1: Write the failing Pages bundle contract test**
 
-~~~js
+```js
 test('Pages build contract publishes the game and technical pages', async () => {
   const packageJson = JSON.parse(await readFile('package.json', 'utf8'));
   assert.match(packageJson.scripts['build:pages'], /build-standalone/);
   assert.match(await readFile('scripts/build-pages.mjs', 'utf8'), /pages-dist/);
 });
-~~~
+```
 
 - [ ] **Step 2: Run the test**
 
@@ -86,9 +90,9 @@ Expected: FAIL because the script and package command do not exist.
 
 Use node:fs/promises only: rm pages-dist recursively, mkdir it, then copy the five required files. Throw an Error naming a missing source. Add:
 
-~~~json
+```json
 "build:pages": "npm run build:standalone && node scripts/build-pages.mjs"
-~~~
+```
 
 Add /pages-dist/ to .gitignore.
 
@@ -99,14 +103,15 @@ Expected: all five required files exist under pages-dist. Execute this step afte
 
 - [ ] **Step 5: Commit**
 
-~~~bash
+```bash
 git add package.json .gitignore scripts/build-pages.mjs tests/engineering-practices.test.mjs
 git commit -m "feat: build Cloudflare Pages artifact"
-~~~
+```
 
 ### Task 3: Add coverage, formatting, and local quality gates
 
 **Files:**
+
 - Modify: package.json and package-lock.json
 - Create: prettier.config.mjs
 - Create: lint-staged.config.mjs
@@ -115,6 +120,7 @@ git commit -m "feat: build Cloudflare Pages artifact"
 - Modify: tests/engineering-practices.test.mjs
 
 **Interfaces:**
+
 - Produces: npm run format:check, npm run test:coverage, staged lint/format, and pre-push test/coverage gates.
 
 - [ ] **Step 1: Extend the contract test first**
@@ -132,10 +138,10 @@ Run: npm install --save-dev c8 prettier husky lint-staged
 
 Create commented JavaScript config files. Use:
 
-~~~js
+```js
 // prettier.config.mjs
 export default { printWidth: 100, singleQuote: true, trailingComma: 'all' };
-~~~
+```
 
 and configure lint-staged to run eslint --fix and prettier --write for staged JS/TS/HTML/Markdown/YAML files. Set prepare to husky, test:coverage to c8 with HTML/lcov reports and 99 line / 85 branch thresholds, and pre-push to run npm test plus npm run test:coverage.
 
@@ -146,18 +152,20 @@ Expected: coverage/index.html and coverage/lcov.info exist; thresholds pass.
 
 - [ ] **Step 5: Commit**
 
-~~~bash
+```bash
 git add package.json package-lock.json prettier.config.mjs lint-staged.config.mjs .husky tests/engineering-practices.test.mjs
 git commit -m "chore: add local quality gates"
-~~~
+```
 
 ### Task 4: Build the engineering showcase page
 
 **Files:**
+
 - Create: 交付文件/engineering.html
 - Modify: tests/engineering-practices.test.mjs
 
 **Interfaces:**
+
 - Produces: a responsive standalone Engineering Practices page with coverage, CI/CD, quality, documentation, and synchronization sections.
 
 - [ ] **Step 1: Add a failing page contract test**
@@ -180,19 +188,21 @@ Expected: page test passes and pages-dist/engineering.html exists.
 
 - [ ] **Step 5: Commit**
 
-~~~bash
+```bash
 git add 交付文件/engineering.html tests/engineering-practices.test.mjs
 git commit -m "feat: document engineering practices"
-~~~
+```
 
 ### Task 5: Add CI/CD workflow and contributor documentation
 
 **Files:**
+
 - Create: .github/workflows/ci.yml
 - Modify: README.md
 - Modify: tests/engineering-practices.test.mjs
 
 **Interfaces:**
+
 - Consumes: npm run lint, format:check, test, test:coverage, build:pages.
 - Produces: main-only Cloudflare Pages deployment and documented setup instructions.
 
@@ -216,14 +226,15 @@ Expected: all commands exit zero.
 
 - [ ] **Step 5: Commit**
 
-~~~bash
+```bash
 git add .github/workflows/ci.yml README.md tests/engineering-practices.test.mjs
 git commit -m "ci: automate Pages release checks"
-~~~
+```
 
 ### Task 6: Browser and output verification
 
 **Files:**
+
 - Verify only: pages-dist/, coverage/, 交付文件/engineering.html
 
 - [ ] **Step 1: Serve 交付文件 locally and inspect engineering.html in a browser**

@@ -28,7 +28,14 @@ test('architecture page exposes the required standalone sections and demos', asy
 test('architecture page documents the supplied Mermaid graph and core timing algorithms', async () => {
   const html = await readPage();
 
-  for (const label of ['用户输入', 'Pointer Events', '游戏引擎', '判定系统', 'Web Audio API', '最高分/资源']) {
+  for (const label of [
+    '用户输入',
+    'Pointer Events',
+    '游戏引擎',
+    '判定系统',
+    'Web Audio API',
+    '最高分/资源',
+  ]) {
     assert.match(html, new RegExp(label));
   }
 
@@ -44,7 +51,14 @@ test('architecture page documents the supplied Mermaid graph and core timing alg
 test('sync and judgement demos expose isolated runnable controls', async () => {
   const html = await readPage();
 
-  for (const name of ['startSyncDemo', 'judgeOffset', 'sync-histogram', 'sync-p95', 'judgement-combo', 'Miss']) {
+  for (const name of [
+    'startSyncDemo',
+    'judgeOffset',
+    'sync-histogram',
+    'sync-p95',
+    'judgement-combo',
+    'Miss',
+  ]) {
     assert.match(html, new RegExp(name));
   }
 
@@ -57,7 +71,14 @@ test('sync and judgement demos expose isolated runnable controls', async () => {
 test('stress demo measures DOM notes and identifies measurement limits', async () => {
   const html = await readPage();
 
-  for (const name of ['startStressDemo', 'stress-1000', 'use-pool', 'use-culling', 'stress-fps', 'stress-memory']) {
+  for (const name of [
+    'startStressDemo',
+    'stress-1000',
+    'use-pool',
+    'use-culling',
+    'stress-fps',
+    'stress-memory',
+  ]) {
     assert.match(html, new RegExp(name));
   }
 
@@ -69,7 +90,11 @@ test('stress demo measures DOM notes and identifies measurement limits', async (
 test('architecture page records decisions and leaves device checks honest', async () => {
   const html = await readPage();
 
-  for (const heading of ['为什么选择H5而非原生？', '为什么Pointer Events而非Touch Events？', '为什么保留单文件版？']) {
+  for (const heading of [
+    '为什么选择H5而非原生？',
+    '为什么Pointer Events而非Touch Events？',
+    '为什么保留单文件版？',
+  ]) {
     assert.match(html, new RegExp(heading));
   }
 

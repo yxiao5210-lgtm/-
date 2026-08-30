@@ -1,23 +1,23 @@
-import assert from "node:assert/strict";
-import { access, readFile, stat } from "node:fs/promises";
-import test from "node:test";
+import assert from 'node:assert/strict';
+import { access, readFile, stat } from 'node:fs/promises';
+import test from 'node:test';
 
 async function render() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
+  const workerUrl = new URL('../dist/server/index.js', import.meta.url);
+  workerUrl.searchParams.set('test', `${process.pid}-${Date.now()}`);
   const { default: worker } = await import(workerUrl.href);
 
   return worker.fetch(
-    new Request("http://localhost:3000/", { headers: { accept: "text/html" } }),
-    { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } },
+    new Request('http://localhost:3000/', { headers: { accept: 'text/html' } }),
+    { ASSETS: { fetch: async () => new Response('Not found', { status: 404 }) } },
     { waitUntil() {}, passThroughOnException() {} },
   );
 }
 
-test("server-renders the playable Chinese rhythm-game lobby and share metadata", async () => {
+test('server-renders the playable Chinese rhythm-game lobby and share metadata', async () => {
   const response = await render();
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
+  assert.match(response.headers.get('content-type') ?? '', /^text\/html\b/i);
 
   const html = await response.text();
   assert.match(html, /<html lang="zh-CN">/);
@@ -32,15 +32,17 @@ test("server-renders the playable Chinese rhythm-game lobby and share metadata",
   assert.doesNotMatch(html, /codex-preview|SkeletonPreview|react-loading-skeleton/);
 });
 
-test("ships a budgeted mascot and the exact accessible playfield palette", async () => {
-  const mascot = await stat(new URL("../public/assets/melody-mascot-final.webp", import.meta.url));
-  const socialCard = await stat(new URL("../public/og.png", import.meta.url));
-  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+test('ships a budgeted mascot and the exact accessible playfield palette', async () => {
+  const mascot = await stat(new URL('../public/assets/melody-mascot-final.webp', import.meta.url));
+  const socialCard = await stat(new URL('../public/og.png', import.meta.url));
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
 
   assert.ok(mascot.size <= 150_000);
   assert.ok(socialCard.size > 100_000);
   assert.match(css, /#B0D8FF/i);
   assert.match(css, /#D8C8FF/i);
   assert.match(css, /prefers-reduced-motion/);
-  await assert.rejects(access(new URL("../app/_sites-preview/SkeletonPreview.tsx", import.meta.url)));
+  await assert.rejects(
+    access(new URL('../app/_sites-preview/SkeletonPreview.tsx', import.meta.url)),
+  );
 });

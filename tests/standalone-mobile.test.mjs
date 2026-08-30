@@ -1,14 +1,14 @@
-import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
-import test from "node:test";
-import vm from "node:vm";
+import assert from 'node:assert/strict';
+import { readFile, stat } from 'node:fs/promises';
+import test from 'node:test';
+import vm from 'node:vm';
 
-const gameFile = new URL("../交付文件/欢乐键旅-单文件版.html", import.meta.url);
+const gameFile = new URL('../交付文件/欢乐键旅-单文件版.html', import.meta.url);
 
-test("standalone build leaves recovery time after long notes", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone build leaves recovery time after long notes', async () => {
+  const html = await readFile(gameFile, 'utf8');
   const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\()/)?.[0];
-  assert.ok(block, "chart setup must be present");
+  assert.ok(block, 'chart setup must be present');
   const context = {};
   vm.runInNewContext(block, context);
 
@@ -19,23 +19,26 @@ test("standalone build leaves recovery time after long notes", async () => {
   assert.ok(next.hitAt - (hold.hitAt + hold.duration) >= 120);
 });
 
-test("standalone build keeps mobile layout and touch input working on older browsers", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone build keeps mobile layout and touch input working on older browsers', async () => {
+  const html = await readFile(gameFile, 'utf8');
   assert.match(html, /\.shell\{min-height:100vh;min-height:100svh;/);
   assert.match(html, /\.screen\{[^}]*height:100vh;height:100svh;/);
 
   const handler = html.match(/lane\.onpointerdown=function\(e\)\{[^}]+\}/)?.[0];
-  assert.ok(handler, "pointer-down handler must be present");
-  assert.ok(handler.indexOf("pressLane") < handler.indexOf("setPointerCapture"));
+  assert.ok(handler, 'pointer-down handler must be present');
+  assert.ok(handler.indexOf('pressLane') < handler.indexOf('setPointerCapture'));
 });
 
-test("standalone pointer cancellation does not release a held note early", async () => {
-  const html = await readFile(gameFile, "utf8");
-  const releaseLane = html.match(/function releaseLane\(lane(?:,cancelled)?\)\{[\s\S]*?\n {4}\}/)?.[0];
-  assert.ok(releaseLane, "hold release handler must be present");
+test('standalone pointer cancellation does not release a held note early', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const releaseLane = html.match(
+    /function releaseLane\(lane(?:,cancelled)?\)\{[\s\S]*?\n {4}\}/,
+  )?.[0];
+  assert.ok(releaseLane, 'hold release handler must be present');
 
   const context = {};
-  vm.runInNewContext(`
+  vm.runInNewContext(
+    `
     var phase="playing", failure="", now=1_100;
     var notes=[{lane:1,status:"holding",hitAt:1_000,duration:800}];
     var GAMEPLAY_TUNING={holdReleaseMs:120};
@@ -44,30 +47,33 @@ test("standalone pointer cancellation does not release a held note early", async
     function completeHold(note){note.status="hit"}
     ${releaseLane}
     releaseLane(1,true);
-    output={status:notes[0].status,failure:failure};`, context);
+    output={status:notes[0].status,failure:failure};`,
+    context,
+  );
 
-  assert.deepEqual({ ...context.output }, { status: "holding", failure: "" });
+  assert.deepEqual({ ...context.output }, { status: 'holding', failure: '' });
 });
 
-test("standalone build renders infinite stamina", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone build renders infinite stamina', async () => {
+  const html = await readFile(gameFile, 'utf8');
   const resources = html.match(/var resources=\{[^;]+\};/)?.[0];
   const resourcesHtml = html.match(/function resourcesHtml\(\)\{[^}]+\}/)?.[0];
-  assert.ok(resources && resourcesHtml, "resource renderer must be present");
+  assert.ok(resources && resourcesHtml, 'resource renderer must be present');
 
   const context = {};
   vm.runInNewContext(`${resources}${resourcesHtml};output=resourcesHtml()`, context);
   assert.match(context.output, /体力 <b>∞<\/b>/);
 });
 
-test("standalone build gives late double notes the low-score judgement", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone build gives late double notes the low-score judgement', async () => {
+  const html = await readFile(gameFile, 'utf8');
   const tuning = html.match(/var GAMEPLAY_TUNING=\{[^;]+\};/)?.[0];
   const inputRuntime = html.match(/function inWindow[\s\S]*?(?=\s*function releaseLane)/)?.[0];
-  assert.ok(tuning && inputRuntime, "standalone input runtime must be present");
+  assert.ok(tuning && inputRuntime, 'standalone input runtime must be present');
 
   const context = {};
-  vm.runInNewContext(`${tuning}
+  vm.runInNewContext(
+    `${tuning}
     var now=1200,phase="playing",combo=0,score=0,feedback="",failed="";
     var notes=[
       {id:"left",lane:0,hitAt:1000,duration:0,chordId:"c1",status:"pending"},
@@ -80,15 +86,17 @@ test("standalone build gives late double notes the low-score judgement", async (
     function updateHud(){}
     ${inputRuntime}
     pressLane(0);now=1300;pressLane(3);
-    output={score:score,feedback:feedback,failed:failed};`, context);
+    output={score:score,feedback:feedback,failed:failed};`,
+    context,
+  );
 
-  assert.deepEqual({ ...context.output }, { score: 2, feedback: "稍晚", failed: "" });
+  assert.deepEqual({ ...context.output }, { score: 2, feedback: '稍晚', failed: '' });
 });
 
-test("standalone playfield follows the playing media clock", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone playfield follows the playing media clock', async () => {
+  const html = await readFile(gameFile, 'utf8');
   const currentTime = html.match(/function currentTime\(\)\{[^}]+\}/)?.[0];
-  assert.ok(currentTime, "media clock function must be present");
+  assert.ok(currentTime, 'media clock function must be present');
 
   const context = {
     songAudio: { currentTime: 2.5 },
@@ -103,10 +111,10 @@ test("standalone playfield follows the playing media clock", async () => {
   assert.equal(context.output, 38_500);
 });
 
-test("standalone hit feedback is a short neutral click instead of a second melody note", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone hit feedback is a short neutral click instead of a second melody note', async () => {
+  const html = await readFile(gameFile, 'utf8');
   const tone = html.match(/function tone\(pitch,longTone\)\{[\s\S]*?\n {4}\}/)?.[0];
-  assert.ok(tone, "tap feedback function must be present");
+  assert.ok(tone, 'tap feedback function must be present');
 
   const events = {};
   function AudioContext() {
@@ -114,10 +122,12 @@ test("standalone hit feedback is a short neutral click instead of a second melod
     this.destination = {};
     this.createOscillator = () => {
       const oscillator = {
-        type: "",
+        type: '',
         frequency: { value: 0 },
         connect: (node) => node,
-        start: (at) => { events.start = at; },
+        start: (at) => {
+          events.start = at;
+        },
         stop: (at) => {
           events.stop = at;
           events.frequency = oscillator.frequency.value;
@@ -141,13 +151,13 @@ test("standalone hit feedback is a short neutral click instead of a second melod
   vm.runInNewContext(`${tone};tone(64,true);output=events`, context);
 
   assert.equal(context.output.frequency, 900);
-  assert.equal(context.output.type, "triangle");
+  assert.equal(context.output.type, 'triangle');
   assert.ok(context.output.stop - context.output.start <= 0.04);
   assert.ok(context.output.peakGain <= 0.02);
 });
 
-test("standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic hook within budget", async () => {
-  const html = await readFile(gameFile, "utf8");
+test('standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic hook within budget', async () => {
+  const html = await readFile(gameFile, 'utf8');
 
   assert.ok((await stat(gameFile)).size <= 1_000_000);
   assert.match(html, /doubleChordMs:120/);

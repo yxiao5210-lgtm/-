@@ -1,5 +1,19 @@
-export type RhythmNote = { id: string; lane: number; hitAt: number; duration: number; pitch?: number; chordId?: string; status?: "pending" | "chord-pending" | "holding" | "hit" | "missed" };
-export type GameState = { combo: number; score: number; status: "playing" | "paused" | "failed"; failureType: string | null; notes: RhythmNote[] };
+export type RhythmNote = {
+  id: string;
+  lane: number;
+  hitAt: number;
+  duration: number;
+  pitch?: number;
+  chordId?: string;
+  status?: 'pending' | 'chord-pending' | 'holding' | 'hit' | 'missed';
+};
+export type GameState = {
+  combo: number;
+  score: number;
+  status: 'playing' | 'paused' | 'failed';
+  failureType: string | null;
+  notes: RhythmNote[];
+};
 export type HitResult = { kind: string; noteId?: string; chordId?: string; points?: number };
 export type GameplayTuning = {
   perfectMs: number;
@@ -16,10 +30,14 @@ export type GameplayTuning = {
 };
 export const GAMEPLAY_TUNING: Readonly<GameplayTuning>;
 export function scheduleRhythmNotes(
-  notes: Array<Omit<RhythmNote, "hitAt">>,
+  notes: Array<Omit<RhythmNote, 'hitAt'>>,
   options?: { firstHitAt?: number; stepMs?: number; holdRecoveryMs?: number },
 ): RhythmNote[];
-export function createGameEngine(options: { notes: RhythmNote[]; hitWindowMs?: number; tuning?: Partial<GameplayTuning> }): {
+export function createGameEngine(options: {
+  notes: RhythmNote[];
+  hitWindowMs?: number;
+  tuning?: Partial<GameplayTuning>;
+}): {
   tapLane(lane: number, timeMs: number): HitResult;
   pressLane(lane: number, timeMs: number): HitResult;
   releaseLane(lane: number, timeMs: number): HitResult;

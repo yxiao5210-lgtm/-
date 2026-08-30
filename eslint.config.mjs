@@ -1,30 +1,30 @@
-import { defineConfig, globalIgnores } from "eslint/config";
-import eslint from "@eslint/js";
-import next from "@next/eslint-plugin-next";
-import jsxA11y from "eslint-plugin-jsx-a11y";
-import react from "eslint-plugin-react";
-import reactHooks from "eslint-plugin-react-hooks";
-import globals from "globals";
-import tseslint from "typescript-eslint";
+import { defineConfig, globalIgnores } from 'eslint/config';
+import eslint from '@eslint/js';
+import next from '@next/eslint-plugin-next';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import react from 'eslint-plugin-react';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 const eslintConfig = defineConfig([
   globalIgnores([
-    ".next/**",
-    "dist/**",
-    "out/**",
-    "build/**",
-    "vercel-static/**",
-    "work/**",
-    "交付文件/**",
-    "next-env.d.ts",
+    '.next/**',
+    'dist/**',
+    'out/**',
+    'build/**',
+    'vercel-static/**',
+    'work/**',
+    '交付文件/**',
+    'next-env.d.ts',
   ]),
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   react.configs.flat.recommended,
-  react.configs.flat["jsx-runtime"],
-  reactHooks.configs.flat["recommended-latest"],
+  react.configs.flat['jsx-runtime'],
+  reactHooks.configs.flat['recommended-latest'],
   jsxA11y.flatConfigs.recommended,
-  next.configs["core-web-vitals"],
+  next.configs['core-web-vitals'],
   {
     languageOptions: {
       globals: {
@@ -35,7 +35,7 @@ const eslintConfig = defineConfig([
     },
     settings: {
       react: {
-        version: "detect",
+        version: 'detect',
       },
     },
   },

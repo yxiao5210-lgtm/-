@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# Keep commits fast: format and lint only changed source files.
+npx lint-staged
