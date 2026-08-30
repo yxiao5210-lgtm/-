@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     '.next/**',
     'dist/**',
+    'coverage/**',
+    'pages-dist/**',
     'out/**',
     'build/**',
     'vercel-static/**',

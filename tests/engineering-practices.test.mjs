@@ -34,6 +34,32 @@ test('quality gates provide formatting, coverage, and local hook contracts', asy
   assert.match(prePush, /test:coverage/);
 });
 
+test('CI deploys only main after quality checks and README explains the workflow', async () => {
+  const workflow = await readFile(resolve(process.cwd(), '.github', 'workflows', 'ci.yml'), 'utf8');
+  const readme = await readFile(resolve(process.cwd(), 'README.md'), 'utf8');
+
+  for (const value of [
+    'node-version: 22',
+    'npm ci',
+    'npm run lint',
+    'npm run format:check',
+    'npm run test:coverage',
+    'cloudflare/wrangler-action@v3',
+    'CLOUDFLARE_API_TOKEN',
+    'CLOUDFLARE_ACCOUNT_ID',
+    'CLOUDFLARE_PAGES_PROJECT',
+    "github.ref == 'refs/heads/main'",
+    'architecture.html',
+    'engineering.html',
+    'og.svg',
+  ])
+    assert.ok(workflow.includes(value), 'workflow missing: ' + value);
+
+  for (const value of ['GitHub Secrets', 'build:pages', 'JSDoc', 'ADR', 'song-chart.mjs']) {
+    assert.ok(readme.includes(value), 'README missing: ' + value);
+  }
+});
+
 test('engineering page documents the verified baseline and engineering sections', async () => {
   const html = await readPage();
 
