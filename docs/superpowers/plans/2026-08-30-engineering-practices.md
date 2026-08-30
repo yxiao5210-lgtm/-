@@ -19,6 +19,7 @@
 - The production Pages project is controlled by CLOUDFLARE_PAGES_PROJECT, documented as joyful-keys-h5-cf-20260818.
 - Pull requests never deploy production; main deployment follows successful quality gates.
 - pages-dist is generated and ignored.
+- Execution order after Task 1 is Task 4, Task 2, Task 3, Task 5, then Task 6. This ensures engineering.html exists before the Pages copier verifies its five required artifacts.
 
 ### Task 1: Repair the existing lint baseline
 
@@ -94,7 +95,7 @@ Add /pages-dist/ to .gitignore.
 - [ ] **Step 4: Run the build and verify artifacts**
 
 Run: npm run build:pages
-Expected: all five required files exist under pages-dist.
+Expected: all five required files exist under pages-dist. Execute this step after Task 4 creates engineering.html.
 
 - [ ] **Step 5: Commit**
 
