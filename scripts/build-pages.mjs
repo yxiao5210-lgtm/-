@@ -5,6 +5,7 @@ const outputDirectory = path.resolve('pages-dist');
 const sources = [
   ['交付文件/欢乐键旅-单文件版.html', 'index.html'],
   ['交付文件/architecture.html', 'architecture.html'],
+  ['交付文件/audio-sync.html', 'audio-sync.html'],
   ['交付文件/engineering.html', 'engineering.html'],
   ['交付文件/404.html', '404.html'],
   ['交付文件/og.svg', 'og.svg'],
