@@ -53,3 +53,15 @@ test('sync and judgement demos expose isolated runnable controls', async () => {
   assert.match(html, /visibilitychange/);
   assert.match(html, /70.*150.*300/s);
 });
+
+test('stress demo measures DOM notes and identifies measurement limits', async () => {
+  const html = await readPage();
+
+  for (const name of ['startStressDemo', 'stress-1000', 'use-pool', 'use-culling', 'stress-fps', 'stress-memory']) {
+    assert.match(html, new RegExp(name));
+  }
+
+  assert.match(html, /performance\.memory/);
+  assert.match(html, /帧耗时代理/);
+  assert.match(html, /120 visual notes/);
+});

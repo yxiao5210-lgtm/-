@@ -29,6 +29,11 @@
     .histogram i { flex: 1; min-width: 4px; background: #5fd4ff; border-radius: 3px 3px 0 0; }
     output { color: #c9edff; font-weight: 800; }
     .result { min-height: 28px; margin: 10px 0 0; font-size: 1.15rem; font-weight: 900; }
+    .note-field { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; min-height: 180px; padding: 10px; overflow: hidden; border-radius: 10px; background: linear-gradient(#1d65a4, #103153); }
+    .stress-note { min-height: 18px; border-radius: 2px; background: #101419; box-shadow: inset 0 1px #ffffff33; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px; border-bottom: 1px solid #31577a; text-align: left; vertical-align: top; }
+    .pending { color: #ffdf8a; }
     button, input { accent-color: #63c7ff; }
     button { cursor: pointer; border: 1px solid #55c6ff; border-radius: 8px; padding: 8px 12px; color: #04101f; background: #9fe4ff; font-weight: 800; }
     button:hover { background: #d3f4ff; }
@@ -119,9 +124,38 @@
         </div>
         <p class="result" id="judgement-result" aria-live="polite">等待输入</p>
       </div>
-      <div class="demo" id="stress-demo"><h3>Demo 3：性能压力</h3><button type="button">渲染</button></div>
+      <div class="demo" id="stress-demo">
+        <h3>Demo 3：性能压力测试</h3>
+        <p>实时渲染 DOM 音符并采样两秒；可切换对象复用与离屏裁切，比较节点数量与帧时间。</p>
+        <div class="controls">
+          <button type="button" id="stress-100" data-stress-count="100">100 音符</button>
+          <button type="button" id="stress-500" data-stress-count="500">500 音符</button>
+          <button type="button" id="stress-1000" data-stress-count="1000">1000 音符</button>
+          <label><input id="use-pool" type="checkbox" checked> 对象池</label>
+          <label><input id="use-culling" type="checkbox"> 离屏裁切</label>
+        </div>
+        <div class="readout">
+          <div class="metric">平均 FPS<b id="stress-fps">—</b></div>
+          <div class="metric">P95 帧耗时<b id="stress-p95">—</b></div>
+          <div class="metric">活动节点<b id="stress-nodes">0</b></div>
+          <div class="metric">内存<b id="stress-memory">此浏览器未提供</b></div>
+        </div>
+        <div class="note-field" id="stress-field" aria-label="DOM 音符压力渲染区"></div>
+      </div>
     </section>
-    <section id="performance"><h2>性能数据</h2></section>
+    <section id="performance">
+      <p class="eyebrow">Measured, not guessed</p>
+      <h2>性能数据</h2>
+      <table>
+        <thead><tr><th>指标</th><th>当前值</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>FPS</td><td id="panel-fps">等待压力测试</td><td>由 requestAnimationFrame 实测。</td></tr>
+          <tr><td>帧耗时代理</td><td id="panel-frame-time">等待压力测试</td><td>CPU 没有统一浏览器 API，因此用 P95 帧耗时代理。</td></tr>
+          <tr><td>JS 堆内存</td><td id="panel-memory">按浏览器能力显示</td><td>仅在 performance.memory 存在时显示。</td></tr>
+          <tr><td>设备对比</td><td class="pending">待真实设备填写</td><td>Chrome 桌面、Safari 移动、微信内置、国产浏览器均需实机验证。</td></tr>
+        </tbody>
+      </table>
+    </section>
     <section id="adr"><h2>技术决策记录（ADR）</h2></section>
   </main>
   <script type="module">
@@ -208,6 +242,52 @@
     byId('judge-current').addEventListener('click', () => judgeOffset(Number(judgeInput.value)));
     document.querySelectorAll('[data-judge-offset]').forEach((button) => button.addEventListener('click', () => judgeOffset(Number(button.dataset.judgeOffset))));
     byId('judge-rapid').addEventListener('click', () => [0, 60, 100, 240].forEach(judgeOffset));
+
+    const stressState = { pool: [], frame: 0, samples: [], startedAt: 0 };
+    function readMemory() {
+      const memory = performance.memory;
+      return memory ? (memory.usedJSHeapSize / 1024 / 1024).toFixed(1) + ' MB' : '此浏览器未提供';
+    }
+    function startStressDemo(requestedCount) {
+      cancelAnimationFrame(stressState.frame);
+      const field = byId('stress-field');
+      const usePool = byId('use-pool').checked;
+      const useCulling = byId('use-culling').checked;
+      stressState.pool.push(...field.children);
+      field.replaceChildren();
+      // ponytail: culling renders at most 120 visual notes; raise this only when a denser on-screen chart is required.
+      const renderCount = useCulling ? Math.min(120, requestedCount) : requestedCount;
+      const nodes = usePool ? stressState.pool.splice(0, renderCount) : [];
+      while (nodes.length < renderCount) nodes.push(document.createElement('i'));
+      nodes.forEach((node, index) => {
+        node.className = 'stress-note';
+        node.style.opacity = String(.45 + (index % 5) * .1);
+        field.append(node);
+      });
+      byId('stress-nodes').textContent = String(field.children.length);
+      stressState.samples = [];
+      stressState.startedAt = performance.now();
+      let previous = stressState.startedAt;
+      const tick = (now) => {
+        stressState.samples.push(now - previous);
+        previous = now;
+        if (now - stressState.startedAt < 2000) {
+          stressState.frame = requestAnimationFrame(tick);
+          return;
+        }
+        const p95 = percentile(stressState.samples, .95);
+        const fps = 1000 / (stressState.samples.reduce((sum, value) => sum + value, 0) / stressState.samples.length);
+        const memory = readMemory();
+        byId('stress-fps').textContent = fps.toFixed(1);
+        byId('stress-p95').textContent = p95.toFixed(1) + 'ms';
+        byId('stress-memory').textContent = memory;
+        byId('panel-fps').textContent = fps.toFixed(1);
+        byId('panel-frame-time').textContent = p95.toFixed(1) + 'ms';
+        byId('panel-memory').textContent = memory;
+      };
+      stressState.frame = requestAnimationFrame(tick);
+    }
+    document.querySelectorAll('[data-stress-count]').forEach((button) => button.addEventListener('click', () => startStressDemo(Number(button.dataset.stressCount))));
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && syncState.running) {
