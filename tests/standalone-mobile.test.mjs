@@ -31,7 +31,7 @@ test("standalone build keeps mobile layout and touch input working on older brow
 
 test("standalone pointer cancellation does not release a held note early", async () => {
   const html = await readFile(gameFile, "utf8");
-  const releaseLane = html.match(/function releaseLane\(lane(?:,cancelled)?\)\{[\s\S]*?\n    \}/)?.[0];
+  const releaseLane = html.match(/function releaseLane\(lane(?:,cancelled)?\)\{[\s\S]*?\n {4}\}/)?.[0];
   assert.ok(releaseLane, "hold release handler must be present");
 
   const context = {};
