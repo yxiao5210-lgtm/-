@@ -24,3 +24,19 @@ test('architecture page exposes the required standalone sections and demos', asy
   assert.match(html, /<button[^>]*type=["']button["']/);
   assert.match(html, /<input[^>]*type=["']range["']/);
 });
+
+test('architecture page documents the supplied Mermaid graph and core timing algorithms', async () => {
+  const html = await readPage();
+
+  for (const label of ['用户输入', 'Pointer Events', '游戏引擎', '判定系统', 'Web Audio API', '最高分/资源']) {
+    assert.match(html, new RegExp(label));
+  }
+
+  assert.match(html, /graph TD/);
+  assert.match(html, /id=["']mermaid-fallback["']/);
+  assert.match(html, /AudioContext\.currentTime/);
+  assert.match(html, /Perfect.*70ms/);
+  assert.match(html, /Great.*150ms/);
+  assert.match(html, /Miss.*300ms/);
+  assert.match(html, /音符表.*轨道/);
+});

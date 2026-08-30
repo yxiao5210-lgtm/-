@@ -6,18 +6,73 @@
   <title>Technical Architecture</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, "Microsoft YaHei", system-ui, sans-serif; }
-    body { margin: 0; background: #07152c; color: #eaf5ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at 15% 0, #174c83, #07152c 55%); color: #eaf5ff; }
     main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 80px; }
-    section { margin-top: 36px; padding: 24px; border: 1px solid #2a4a6d; border-radius: 16px; background: #0c203d; }
-    .demo { min-height: 64px; padding: 16px; border-radius: 12px; background: #102a4e; }
+    header { padding: 24px 0 16px; }
+    header p, .eyebrow { color: #8fd9ff; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(2.1rem, 8vw, 4.8rem); }
+    h2 { margin-top: 0; }
+    h3 { margin-top: 0; color: #bde9ff; }
+    section { margin-top: 36px; padding: 24px; border: 1px solid #2a4a6d; border-radius: 16px; background: #0c203d; box-shadow: 0 12px 42px #02091455; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .card, .demo { min-height: 64px; padding: 16px; border: 1px solid #31577a; border-radius: 12px; background: #102a4e; }
+    .formula { overflow-x: auto; padding: 12px; border-left: 3px solid #63c7ff; background: #06162a; font-family: ui-monospace, Consolas, monospace; }
+    .mermaid { overflow-x: auto; padding: 24px 0; text-align: center; background: #fff; border-radius: 12px; }
+    #mermaid-fallback { padding: 16px; border-radius: 12px; border: 1px dashed #5fa7d5; line-height: 1.8; }
+    .legend { color: #b8cfe5; font-size: .9rem; }
     button, input { accent-color: #63c7ff; }
+    button { cursor: pointer; border: 1px solid #55c6ff; border-radius: 8px; padding: 8px 12px; color: #04101f; background: #9fe4ff; font-weight: 800; }
+    button:hover { background: #d3f4ff; }
+    @media (max-width: 520px) { main { width: min(100% - 20px, 1120px); padding-top: 20px; } section { padding: 16px; } }
   </style>
 </head>
 <body>
   <main>
     <header><p>欢乐键旅 / H5 Rhythm Game</p><h1>Technical Architecture</h1></header>
-    <section id="architecture"><h2>系统架构图</h2></section>
-    <section id="algorithms"><h2>核心算法</h2></section>
+    <section id="architecture">
+      <p class="eyebrow">System map</p>
+      <h2>系统架构图</h2>
+      <pre class="mermaid" id="architecture-mermaid">graph TD
+    A[用户输入&lt;br/&gt;触摸/键盘/鼠标] --&gt; B[输入系统&lt;br/&gt;Pointer Events]
+    B --&gt; C[游戏引擎&lt;br/&gt;Game Loop]
+    C --&gt; D[判定系统&lt;br/&gt;±70ms窗口]
+    C --&gt; E[渲染引擎&lt;br/&gt;DOM/Canvas]
+    C --&gt; F[音频引擎&lt;br/&gt;Web Audio API]
+    D --&gt; G[分数/连击&lt;br/&gt;本地存储]
+    E --&gt; H[视觉反馈&lt;br/&gt;粒子/动画]
+    F --&gt; I[音频播放&lt;br/&gt;MP3/OGG]
+    G --&gt; J[最高分/资源]
+    style C fill:#4A9EDD,color:#fff
+    style D fill:#72B7EE,color:#fff</pre>
+      <div id="mermaid-fallback" hidden>
+        用户输入（触摸 / 键盘 / 鼠标） → 输入系统（Pointer Events） → 游戏引擎（Game Loop）；
+        游戏引擎并行驱动判定系统、渲染引擎（DOM/Canvas）与音频引擎（Web Audio API），
+        最终更新分数、连击、视觉反馈、MP3/OGG 播放及本地最高分/资源。
+      </div>
+      <p class="legend">音频时间为权威；渲染只呈现状态，不反向修正谱面判定。</p>
+    </section>
+    <section id="algorithms">
+      <p class="eyebrow">Core algorithms</p>
+      <h2>核心算法</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>1. 音画同步</h3>
+          <p>AudioContext.currentTime 是唯一主时钟；动画帧只读取它，避免掉帧后用渲染帧数推算歌曲位置。</p>
+          <p class="formula">songTime = anchorSongTime + (audioClock - anchorAudioClock) × playbackRate</p>
+        </article>
+        <article class="card">
+          <h3>2. 判定窗口</h3>
+          <p>以点击时刻减去目标音符时刻得到 offset。Perfect ±70ms，Great ±150ms，Miss 在 ±300ms 以外；文字、分数与连击一起反馈，避免只用颜色表达。</p>
+          <p class="formula">abs(offset) ≤ 70 ? Perfect : abs(offset) ≤ 150 ? Great : abs(offset) ≤ 300 ? Miss : Fail</p>
+        </article>
+        <article class="card">
+          <h3>3. 谱面生成</h3>
+          <p>音符表包含音高、起拍、时值、力度；按当前轨道和相邻落指分配到四轨，再由间隔、双键和长按比例形成难度曲线。</p>
+          <p class="formula">note table → lane assignment → chart object → renderer</p>
+        </article>
+      </div>
+    </section>
     <section id="demos">
       <h2>可交互 Demo</h2>
       <div class="demo" id="sync-demo"><h3>Demo 1：音画同步</h3><button type="button">开始</button><input type="range" min="0" max="200" value="0"></div>
@@ -27,5 +82,16 @@
     <section id="performance"><h2>性能数据</h2></section>
     <section id="adr"><h2>技术决策记录（ADR）</h2></section>
   </main>
+  <script type="module">
+    const fallback = document.querySelector('#mermaid-fallback');
+    const diagram = document.querySelector('#architecture-mermaid');
+
+    import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs')
+      .then(({ default: mermaid }) => mermaid.initialize({ startOnLoad: true, theme: 'dark' }))
+      .catch(() => {
+        diagram.hidden = true;
+        fallback.hidden = false;
+      });
+  </script>
 </body>
 </html>
