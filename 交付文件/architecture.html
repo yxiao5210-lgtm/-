@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical Architecture</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, "Microsoft YaHei", system-ui, sans-serif; }
+    body { margin: 0; background: #07152c; color: #eaf5ff; }
+    main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 48px 0 80px; }
+    section { margin-top: 36px; padding: 24px; border: 1px solid #2a4a6d; border-radius: 16px; background: #0c203d; }
+    .demo { min-height: 64px; padding: 16px; border-radius: 12px; background: #102a4e; }
+    button, input { accent-color: #63c7ff; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><p>欢乐键旅 / H5 Rhythm Game</p><h1>Technical Architecture</h1></header>
+    <section id="architecture"><h2>系统架构图</h2></section>
+    <section id="algorithms"><h2>核心算法</h2></section>
+    <section id="demos">
+      <h2>可交互 Demo</h2>
+      <div class="demo" id="sync-demo"><h3>Demo 1：音画同步</h3><button type="button">开始</button><input type="range" min="0" max="200" value="0"></div>
+      <div class="demo" id="judgement-demo"><h3>Demo 2：判定窗口</h3><button type="button">模拟点击</button></div>
+      <div class="demo" id="stress-demo"><h3>Demo 3：性能压力</h3><button type="button">渲染</button></div>
+    </section>
+    <section id="performance"><h2>性能数据</h2></section>
+    <section id="adr"><h2>技术决策记录（ADR）</h2></section>
+  </main>
+</body>
+</html>
