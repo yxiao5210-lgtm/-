@@ -16,6 +16,13 @@ test('standalone chart needs one press per short note and no lead tap for a hold
     context.chart.some((note) => note.chordId),
     false,
   );
+  const groupedHold = context.chart.find((note) => note.id === 'tile-13-stage-0');
+  assert.deepEqual([...groupedHold.holdTicksMs], [500]);
+  assert.equal(
+    context.chart.some((note) => note.id === 'tile-14-stage-0'),
+    false,
+  );
+  assert.match(html, /class="hold-tick"/);
   for (const [index, note] of context.chart.entries()) {
     if (note.duration <= 0) continue;
     const previous = context.chart[index - 1];
