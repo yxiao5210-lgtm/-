@@ -67,7 +67,7 @@ test('ships real local song, settings, and skin panels instead of placeholder no
   const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
 
   assert.match(source, /joyful-keys-preferences/);
-  assert.match(source, /曲库面板/);
+  assert.match(source, /LibraryScreen/);
   assert.match(source, /role="switch"/);
   assert.match(source, /声音/);
   assert.match(source, /震动/);
@@ -75,6 +75,19 @@ test('ships real local song, settings, and skin panels instead of placeholder no
   assert.match(source, /夜空蓝/);
   assert.match(css, /\.theme-midnight/);
   assert.match(css, /\.lobby-modal/);
+});
+
+test('ships a full-screen local song library with preview, recommendations, and favorites', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+
+  assert.match(source, /本地推荐/);
+  assert.match(source, /还没有收藏歌曲/);
+  assert.match(source, /累计获得 3 星后解锁/);
+  assert.match(source, /previewMs/);
+  assert.match(source, /stopPreview/);
+  assert.match(css, /\.song-library-screen/);
+  assert.match(css, /safe-area-inset-bottom/);
 });
 
 test('matches the recorded black-key geometry and lane-local hit feedback', async () => {

@@ -11,7 +11,11 @@ import {
   type RunDiagnostic,
 } from '../lib/run-diagnostics.mjs';
 import { createPerformanceChart, SONG_LEAD_IN_MS, getSongDefinition } from '../lib/song-chart.mjs';
-import { createSongProfile } from '../lib/song-catalog.mjs';
+import {
+  createSongProfile,
+  getSongsForTab,
+  isSongUnlocked,
+} from '../lib/song-catalog.mjs';
 
 type Phase =
   'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
@@ -315,11 +319,15 @@ export default function Home() {
       },
     }));
   };
-  const startRun = () => {
+  const startSong = (songId: string) => {
+    if (!isSongUnlocked(profile, songId)) return;
+    const song = getSongDefinition(songId);
+    updateSongProfile((current) => ({ ...current, selectedSongId: songId }));
     getSharedAudio().muted = !preferences.sound;
-    void unlockSharedAudio(selectedSong);
+    void unlockSharedAudio(song);
     setPhase(localStorage.getItem(TUTORIAL_KEY) === '1' ? 'loading' : 'tutorial');
   };
+  const startRun = () => startSong(profile.selectedSongId);
 
   if (phase !== 'lobby')
     return (
@@ -334,6 +342,24 @@ export default function Home() {
         finalScore={finalScore}
         setFinalScore={setFinalScore}
         preferences={preferences}
+      />
+    );
+
+  if (panel === 'library')
+    return (
+      <LibraryScreen
+        resources={resources}
+        profile={profile}
+        onBack={() => setPanel(null)}
+        onStart={startSong}
+        onToggleFavorite={(songId) =>
+          updateSongProfile((current) => ({
+            ...current,
+            favorites: current.favorites.includes(songId)
+              ? current.favorites.filter((id) => id !== songId)
+              : [...current.favorites, songId],
+          }))
+        }
       />
     );
 
@@ -385,11 +411,14 @@ export default function Home() {
             <span />
           </div>
           <div className="song-row">
-            <button aria-label="上一首" onClick={() => setNotice('当前试玩曲目：欢乐颂')}>
+            <button aria-label="上一首" onClick={() => setPanel('library')}>
               ‹
             </button>
-            <h2>4. 欢乐颂</h2>
-            <button aria-label="下一首" onClick={() => setNotice('完成欢乐颂后解锁下一首')}>
+            <h2>
+              {profile.selectedSongId === 'twinkle' ? 1 : profile.selectedSongId === 'ode-to-joy' ? 2 : 3}.{' '}
+              {selectedSong.title}
+            </h2>
+            <button aria-label="下一首" onClick={() => setPanel('library')}>
               ›
             </button>
           </div>
@@ -420,31 +449,12 @@ export default function Home() {
             <i />
           </button>
         </nav>
-        {panel && (
+        {panel && panel !== 'library' && (
           <div className="lobby-modal" role="dialog" aria-modal="true">
-            <section aria-label={panel === 'library' ? '曲库面板' : undefined}>
+            <section>
               <button className="modal-close" aria-label="关闭" onClick={() => setPanel(null)}>
                 ×
               </button>
-              {panel === 'library' && (
-                <>
-                  <h2>曲库</h2>
-                  <button
-                    className="song-card selected"
-                    onClick={() => {
-                      setPanel(null);
-                      setNotice('已选择欢乐颂');
-                    }}
-                  >
-                    <strong>欢乐颂</strong>
-                    <span>已选择 · 普通</span>
-                  </button>
-                  <button className="song-card" disabled>
-                    <strong>下一首</strong>
-                    <span>完成欢乐颂后解锁</span>
-                  </button>
-                </>
-              )}
               {panel === 'settings' && (
                 <>
                   <h2>设置</h2>
@@ -495,6 +505,155 @@ export default function Home() {
           </div>
         )}
       </section>
+    </main>
+  );
+}
+
+function LibraryScreen({
+  resources,
+  profile,
+  onBack,
+  onStart,
+  onToggleFavorite,
+}: {
+  resources: Resources;
+  profile: SongProfile;
+  onBack: () => void;
+  onStart: (songId: string) => void;
+  onToggleFavorite: (songId: string) => void;
+}) {
+  const [tab, setTab] = useState<'library' | 'hot' | 'favorites'>('library');
+  const [previewSongId, setPreviewSongId] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const previewStopRef = useRef<(() => void) | null>(null);
+  const songs = getSongsForTab(profile, tab);
+
+  const stopPreview = useCallback(() => {
+    previewStopRef.current?.();
+    previewStopRef.current = null;
+    setPreviewSongId(null);
+  }, []);
+
+  useEffect(() => stopPreview, [stopPreview]);
+
+  const selectTab = (next: typeof tab) => {
+    stopPreview();
+    setNotice('');
+    setTab(next);
+  };
+
+  const startPreview = async (song: SongDefinition, previewMs: number) => {
+    if (previewSongId === song.id) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    setNotice('正在准备试听…');
+    try {
+      const audio = await prepareEncodedAudio(song);
+      audio.currentTime = 0;
+      audio.muted = false;
+      await audio.play();
+      const timer = window.setTimeout(stopPreview, Math.min(previewMs, 15_000));
+      previewStopRef.current = () => {
+        window.clearTimeout(timer);
+        audio.pause();
+        audio.currentTime = 0;
+      };
+      setPreviewSongId(song.id);
+      setNotice(`正在试听《${song.title}》，最多 15 秒`);
+    } catch {
+      setNotice('试听加载失败，请检查网络后重试');
+    }
+  };
+
+  const leave = () => {
+    stopPreview();
+    onBack();
+  };
+
+  return (
+    <main className="song-library-screen" aria-label="曲库">
+      <ResourceBar resources={resources} />
+      <header className="library-summary">
+        <span>已解锁 {Object.values(profile.songs).filter((_, index) => isSongUnlocked(profile, ['twinkle', 'ode-to-joy', 'canon'][index])).length} / 3</span>
+        <b>历史星数 {Object.values(profile.songs).reduce((sum, song) => sum + song.stars, 0)}</b>
+      </header>
+      <section className="song-list" aria-live="polite">
+        {tab === 'hot' && <p className="local-recommendation">本地推荐 · 不代表联网热度</p>}
+        {songs.length === 0 ? (
+          <div className="empty-favorites">
+            <strong>还没有收藏歌曲</strong>
+            <button onClick={() => selectTab('library')}>返回曲库</button>
+          </div>
+        ) : (
+          songs.map((entry) => {
+            const song = getSongDefinition(entry.id);
+            const unlocked = isSongUnlocked(profile, entry.id);
+            const progress = profile.songs[entry.id];
+            const favorite = profile.favorites.includes(entry.id);
+            return (
+              <article className={`library-song-card ${unlocked ? '' : 'locked'}`} key={entry.id}>
+                <div className="song-number">
+                  <b>{entry.order}</b>
+                  <i aria-hidden="true" />
+                </div>
+                <div className="song-card-body">
+                  <div className="song-card-heading">
+                    <span>{entry.difficulty}</span>
+                    <h2>{entry.title}</h2>
+                  </div>
+                  <p>{entry.source}</p>
+                  <div className="card-stars" aria-label={`历史获得 ${progress.stars} 星`}>
+                    {[0, 1, 2].map((star) => (
+                      <i className={star < progress.stars ? 'earned' : ''} key={star} />
+                    ))}
+                  </div>
+                  <div className="song-card-actions">
+                    <button onClick={() => void startPreview(song, entry.previewMs)}>
+                      {previewSongId === entry.id ? '停止试听' : '试听'}
+                    </button>
+                    <button onClick={() => onToggleFavorite(entry.id)}>
+                      {favorite ? '取消收藏' : '收藏'}
+                    </button>
+                    {unlocked ? (
+                      <button
+                        className="song-primary"
+                        onClick={() => {
+                          stopPreview();
+                          onStart(entry.id);
+                        }}
+                      >
+                        开始
+                      </button>
+                    ) : (
+                      <button
+                        className="song-primary locked-action"
+                        disabled
+                      >
+                        累计获得 3 星后解锁
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })
+        )}
+        {notice && <p className="library-notice">{notice}</p>}
+      </section>
+      <nav className="song-library-tabs" aria-label="曲库导航">
+        <button onClick={leave}>返回</button>
+        <button aria-pressed={tab === 'library'} onClick={() => selectTab('library')}>
+          曲库
+        </button>
+        <button aria-pressed={tab === 'hot'} onClick={() => selectTab('hot')}>
+          热曲
+        </button>
+        <button aria-pressed={tab === 'favorites'} onClick={() => selectTab('favorites')}>
+          收藏
+        </button>
+      </nav>
     </main>
   );
 }
