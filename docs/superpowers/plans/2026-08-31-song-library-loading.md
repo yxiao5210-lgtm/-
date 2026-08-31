@@ -24,25 +24,26 @@
 
 ## File map
 
-| 文件                                                | 改动责任                                                                                      |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `lib/song-catalog.mjs`                              | 新建纯函数：元数据、进度默认值/迁移、选曲回退、解锁、总星和本地推荐排序。                     |
-| `lib/song-chart.mjs`                                | 保留现有《欢乐颂》兼容导出，新增三首确定性音符表、各自谱面与按曲 ID 构建四阶段谱面的入口。    |
-| `lib/audio-clock.mjs`                               | 增加不播放的预载状态计算与有界超时分类；继续使用既有编码回退函数，不创建第二套时钟。          |
-| `app/page.tsx`                                      | 启动 `boot` 状态、进度迁移、当前曲目驱动的演奏、全屏曲库、试听和每曲结算写入。                |
-| `app/globals.css`                                   | 原创加载舞台、曲库卡片/标签页/空收藏页、可访问焦点和移动端安全区样式。                        |
-| `public/assets/loading-key-companion.webp`          | 新生成的原创深蓝琴键伙伴；仅用于加载页，压缩后不超过 150KB。                                  |
-| `public/audio/{twinkle,ode-to-joy,canon}.{mp3,ogg}` | 脚本生成的项目自有合成钢琴音频。                                                              |
-| `scripts/render-song.mjs`                           | 由目录遍历三首音符表，生成 MP3/OGG；复用单一 WAV 合成路径。                                   |
-| `scripts/build-standalone.mjs`                      | 将目录、每曲四阶段谱面和三段 MP3 内联到现有交付 HTML。                                        |
-| `scripts/build-static.mjs`                          | 维持现有 `dist/client` 整体复制；验收其包含新增 public 音频和加载资产，不另建第二份资源清单。 |
-| `交付文件/欢乐键旅-单文件版.html`                   | 保持原生单文件交付物与模块版相同的加载、曲库、试听、解锁和选曲规则。                          |
-| `tests/song-catalog.test.mjs`                       | 新增纯目录/存档/解锁/排序边界测试。                                                           |
-| `tests/song-chart.test.mjs`                         | 扩展三曲音符表、谱面、时间轴、四轨、长键和无双键测试。                                        |
-| `tests/audio-clock.test.mjs`                        | 扩展预载成功、MP3→OGG、双失败和 8 秒超时分类测试。                                            |
-| `tests/rendered-html.test.mjs`                      | 断言模块版包含原创加载页、三曲库与正确的本地交互文案。                                        |
-| `tests/standalone-mobile.test.mjs`                  | 断言单文件三曲内联、锁定试听、同规则存档、加载页和移动端底栏。                                |
-| `tests/static-export.test.mjs`                      | 扩展静态产物检查，确认所有三曲模块版音频已输出。                                              |
+| 文件                                                     | 改动责任                                                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `lib/song-catalog.mjs`                                   | 新建纯函数：元数据、进度默认值/迁移、选曲回退、解锁、总星和本地推荐排序。                     |
+| `lib/song-chart.mjs`                                     | 保留现有《欢乐颂》兼容导出，新增三首确定性音符表、各自谱面与按曲 ID 构建四阶段谱面的入口。    |
+| `lib/audio-clock.mjs`                                    | 增加不播放的预载状态计算与有界超时分类；继续使用既有编码回退函数，不创建第二套时钟。          |
+| `app/page.tsx`                                           | 启动 `boot` 状态、进度迁移、当前曲目驱动的演奏、全屏曲库、试听和每曲结算写入。                |
+| `app/globals.css`                                        | 原创加载舞台、曲库卡片/标签页/空收藏页、可访问焦点和移动端安全区样式。                        |
+| `public/assets/loading-key-companion.webp`               | 新生成的原创深蓝琴键伙伴；仅用于加载页，压缩后不超过 150KB。                                  |
+| `public/audio/{twinkle,ode-to-joy,canon}.{mp3,ogg}`      | 模块版脚本生成的 64kbps 项目自有合成钢琴音频。                                                |
+| `public/audio/standalone/{twinkle,ode-to-joy,canon}.mp3` | 单文件构建专用的 32kbps 单声道音频，避免把模块版质量与单文件体积绑定。                        |
+| `scripts/render-song.mjs`                                | 由目录遍历三首音符表，生成 MP3/OGG；复用单一 WAV 合成路径。                                   |
+| `scripts/build-standalone.mjs`                           | 将目录、每曲四阶段谱面和三段 MP3 内联到现有交付 HTML。                                        |
+| `scripts/build-static.mjs`                               | 维持现有 `dist/client` 整体复制；验收其包含新增 public 音频和加载资产，不另建第二份资源清单。 |
+| `交付文件/欢乐键旅-单文件版.html`                        | 保持原生单文件交付物与模块版相同的加载、曲库、试听、解锁和选曲规则。                          |
+| `tests/song-catalog.test.mjs`                            | 新增纯目录/存档/解锁/排序边界测试。                                                           |
+| `tests/song-chart.test.mjs`                              | 扩展三曲音符表、谱面、时间轴、四轨、长键和无双键测试。                                        |
+| `tests/audio-clock.test.mjs`                             | 扩展预载成功、MP3→OGG、双失败和 8 秒超时分类测试。                                            |
+| `tests/rendered-html.test.mjs`                           | 断言模块版包含原创加载页、三曲库与正确的本地交互文案。                                        |
+| `tests/standalone-mobile.test.mjs`                       | 断言单文件三曲内联、锁定试听、同规则存档、加载页和移动端底栏。                                |
+| `tests/static-export.test.mjs`                           | 扩展静态产物检查，确认所有三曲模块版音频已输出。                                              |
 
 ## Task 1: 曲目目录、旧存档迁移与解锁规则
 
@@ -50,7 +51,6 @@
 
 - Create: `lib/song-catalog.mjs`
 - Create: `tests/song-catalog.test.mjs`
-- Modify: `lib/resource-state.mjs:1-58`
 
 **Interfaces:**
 
@@ -161,7 +161,7 @@ export function createSongProfile(saved, legacyBest = 0) {
 }
 ```
 
-Add the remaining exported helpers using only `SONG_CATALOG`: `getTotalStars` sums `songs[id].stars`, `isSongUnlocked` compares that sum to `unlockStars`, `selectPlayableSong` falls back to `twinkle`, and `getSongsForTab` returns catalog, `[canon, ode-to-joy, twinkle]`, or favorites without mutating state. In `restoreResources`, preserve existing resource behavior and accept unknown profile fields by spreading the saved record rather than deleting them.
+Add the remaining exported helpers using only `SONG_CATALOG`: `getTotalStars` sums `songs[id].stars`, `isSongUnlocked` compares that sum to `unlockStars`, `selectPlayableSong` falls back to `twinkle`, and `getSongsForTab` returns catalog, `[canon, ode-to-joy, twinkle]`, or favorites without mutating state. Keep the song profile in its own `joyful-keys-song-profile` local-storage key; do not modify `resource-state.mjs`, which already safely preserves the existing resource save.
 
 - [ ] **Step 4: Run the focused test and existing resource tests**
 
@@ -171,7 +171,7 @@ Expected: PASS; resource-regeneration and engine behavior remain unchanged.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lib/song-catalog.mjs lib/resource-state.mjs tests/song-catalog.test.mjs tests/game-engine.test.mjs
+git add lib/song-catalog.mjs tests/song-catalog.test.mjs tests/game-engine.test.mjs
 git commit -m "feat: add local song catalog progress"
 ```
 
@@ -404,7 +404,7 @@ const CANON_BARS = [
 ];
 ```
 
-Set Twinkle to 112 BPM with hold indices `[6, 13, 20]`, Canon to 120 BPM with hold indices `[11, 27, 47]`, and leave each hold in a lane different from the immediately preceding same-lane tile. Canon must have `leadInMs: 3000` and be padded with a 5-second final tail to a 64-second source duration; do not add silent gameplay tiles. Continue to use all four lane mappings, applying an index rotation when a pitch mapping repeats consecutively.
+Set Twinkle to 112 BPM with hold indices `[6, 13, 20]`. Define `const CANON_64_BARS = [...CANON_BARS, ...CANON_BARS]`, use it at 126 BPM with hold indices `[11, 27, 47, 75, 91, 111]`, and set `leadInMs: 3000`; 128 beats at 126 BPM plus this lead-in is about 63.95 seconds, so no silent padding is needed. Leave each hold in a lane different from the immediately preceding same-lane tile. Continue to use all four lane mappings, applying an index rotation when a pitch mapping repeats consecutively.
 
 - [ ] **Step 4: Make synthesis iterate the catalog rather than a single filename**
 
@@ -424,7 +424,7 @@ for (const id of SONG_IDS) {
 }
 ```
 
-`renderSongPcm(song)` must use `song.leadInMs + note.beat * (60_000 / song.bpm)` for oscillator starts, `note.durationBeats` for envelope duration, one mono 44.1kHz buffer, and the existing three-part sine timbre. Encode at 64kbps before checking total standalone size; do not import external sound files.
+`renderSongPcm(song)` must use `song.leadInMs + note.beat * (60_000 / song.bpm)` for oscillator starts, `note.durationBeats` for envelope duration, one mono 44.1kHz buffer, and the existing three-part sine timbre. Encode the module MP3/OGG at 64kbps. From the same temporary WAV, additionally encode `public/audio/standalone/<id>.mp3` at 32kbps mono; do not import external sound files.
 
 - [ ] **Step 5: Run focused chart/audio generation checks**
 
@@ -489,7 +489,7 @@ function PlayScreen({
 });
 ```
 
-Inside `PlayScreen`, use `useMemo(() => createPerformanceChart(songId), [songId])`, compute `runEndMs` from `song.endMs * 4`, and pass `song` into `prepareEncodedAudio(song.audio)` and `scheduleSynthSong(song, songTimeMs, rate)`. Replace `AUDIO_URLS`, `RUN_CHART`, `RUN_END_MS`, `FIRST_REWARD_AT`, and `ODE_TO_JOY_NOTES` references with these scoped values. On the existing guarded result commit, calculate `stars = judgementStars(feedback)` and call `onRunComplete(songId, score, stars)` before showing `Results`; the existing ref must continue preventing duplicate reward and score writes.
+Inside `PlayScreen`, use `useMemo(() => createPerformanceChart(songId), [songId])`, compute `runEndMs` from `song.endMs * 4`, and pass `song` into `prepareEncodedAudio(song.audio)` and `scheduleSynthSong(song, songTimeMs, rate)`. Replace `AUDIO_URLS`, `RUN_CHART`, `RUN_END_MS`, `FIRST_REWARD_AT`, and `ODE_TO_JOY_NOTES` references with these scoped values. On the existing guarded result commit, calculate stars from final note states: 3 when no note is `missed`, 2 when exactly one note is `missed`, otherwise 1; call `onRunComplete(songId, score, stars)` before showing `Results`. The existing ref must continue preventing duplicate reward and score writes.
 
 - [ ] **Step 4: Preserve engine behavior with a compact multi-chart test**
 
@@ -714,7 +714,7 @@ git commit -m "feat: add real boot loading experience"
 
 **Interfaces:**
 
-- Consumes: `SONG_CATALOG`, `createSongProfile`, `getSongDefinition`, `createPerformanceChart` and `public/audio/<id>.mp3`.
+- Consumes: `SONG_CATALOG`, `createSongProfile`, `getSongDefinition`, `createPerformanceChart` and `public/audio/standalone/<id>.mp3`.
 - Produces: one HTML whose runtime has `SONGS`, `songProfile`, `selectedSongId`, `chartForSong(songId)`, one active `songAudio`, and the same `{ selectedSongId, favorites, songs }` local-storage shape.
 
 - [ ] **Step 1: Write failing standalone parity tests**
@@ -745,7 +745,7 @@ const songs = Object.fromEntries(
   await Promise.all(
     SONG_IDS.map(async (id) => {
       const song = getSongDefinition(id);
-      const mp3 = await readFile(new URL(`../public/audio/${id}.mp3`, import.meta.url));
+      const mp3 = await readFile(new URL(`../public/audio/standalone/${id}.mp3`, import.meta.url));
       return [
         id,
         {
@@ -760,7 +760,7 @@ const songs = Object.fromEntries(
 const runtime = `var SONGS=${JSON.stringify(songs)},songProfile=loadSongProfile(),selectedSongId=songProfile.selectedSongId;`;
 ```
 
-Replace the previous `SONG_AUDIO`/single `chart` injection and update the original HTML runtime so `startRun`, `tone`, `currentTime`, chart rendering, results and library all read `SONGS[selectedSongId]`. Keep a single active `Audio` element; preview pauses/resets before play. Implement the same `localStorage` migration with malformed JSON falling back to Twinkle. If the single file exceeds 1MB after generating 64kbps files, reduce only standalone source encoding to 32kbps mono in `render-song.mjs`, rebuild, and retain module OGG plus 64kbps MP3.
+Replace the previous `SONG_AUDIO`/single `chart` injection and update the original HTML runtime so `startRun`, `tone`, `currentTime`, chart rendering, results and library all read `SONGS[selectedSongId]`. Keep a single active `Audio` element; preview pauses/resets before play. Implement the same `localStorage` migration with malformed JSON falling back to Twinkle. The single-file build always reads its separate 32kbps files; retain module OGG plus 64kbps MP3.
 
 - [ ] **Step 4: Add direct runtime tests for lock/preview boundaries**
 
