@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Audio-Visual Sync Engineering</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, 'Microsoft YaHei', system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #eaf6ff;
+        background: radial-gradient(circle at 12% 0, #1d5fa0, #081326 58%);
+      }
+      main {
+        width: min(1080px, calc(100% - 32px));
+        margin: auto;
+        padding: 44px 0 76px;
+      }
+      header {
+        padding: 20px 0;
+      }
+      .eyebrow {
+        color: #83dcff;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(2.1rem, 7vw, 4.5rem);
+      }
+      h2 {
+        margin-top: 0;
+      }
+      h3 {
+        color: #bdeaff;
+      }
+      section {
+        margin-top: 28px;
+        padding: 24px;
+        border: 1px solid #2b547c;
+        border-radius: 16px;
+        background: #0b203d;
+        box-shadow: 0 14px 45px #0007;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 14px;
+      }
+      .card,
+      .metric {
+        padding: 15px;
+        border: 1px solid #315d89;
+        border-radius: 12px;
+        background: #102b50;
+      }
+      .code {
+        overflow-x: auto;
+        padding: 14px;
+        border-left: 3px solid #68d5ff;
+        background: #061427;
+        font:
+          0.9rem ui-monospace,
+          Consolas,
+          monospace;
+        white-space: pre;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin: 16px 0;
+      }
+      button {
+        border: 1px solid #64d6ff;
+        border-radius: 8px;
+        padding: 9px 13px;
+        color: #061426;
+        background: #a7eaff;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #d9f7ff;
+      }
+      input {
+        accent-color: #76dfff;
+      }
+      .readout {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        gap: 10px;
+      }
+      .metric b {
+        display: block;
+        margin-top: 5px;
+        color: #80e5ff;
+        font-size: 1.25rem;
+      }
+      canvas {
+        width: 100%;
+        max-height: 280px;
+        margin-top: 16px;
+        border-radius: 12px;
+        background: #061a32;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        padding: 10px;
+        border-bottom: 1px solid #315d89;
+        text-align: left;
+      }
+      .pending {
+        color: #ffda85;
+      }
+      .status {
+        color: #b7d0e9;
+      }
+      @media (max-width: 520px) {
+        main {
+          width: min(100% - 20px, 1080px);
+          padding-top: 20px;
+        }
+        section {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">欢乐键旅 / engineering note</p>
+        <h1>Audio-Visual Sync Engineering</h1>
+        <p>让音乐、落块和点击反馈使用同一条时间线。</p>
+      </header>
+
+      <section id="problem">
+        <p class="eyebrow">Why it is hard</p>
+        <h2>问题背景</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>两种时钟</h3>
+            <p>
+              AudioContext.currentTime 由音频系统推进；requestAnimationFrame
+              由屏幕帧率推进。掉帧时，它们不能互相替代。
+            </p>
+          </article>
+          <article class="card">
+            <h3>常见办法</h3>
+            <p>
+              setTimeout 容易被系统调度拖慢，误差常超过 100ms；requestAnimationFrame
+              适合渲染但依赖帧率；Web Audio API 适合做主时钟。
+            </p>
+          </article>
+          <article class="card">
+            <h3>判定原则</h3>
+            <p>分数判定只读歌曲时间；画面落后时只补画面，不能反过来改变已经播放的音乐。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="solution">
+        <p class="eyebrow">Single source of truth</p>
+        <h2>技术方案</h2>
+        <ol>
+          <li>用 AudioContext.currentTime 做歌曲主时钟。</li>
+          <li>每一帧读取主时钟，计算此刻音符的位置。</li>
+          <li>以锚点校准渲染时间；偏差超过 50ms 时修正画面，超过 200ms 时重新对齐。</li>
+        </ol>
+        <pre class="code">
+const audioTime = audioContext.currentTime;
+const renderTime = performance.now() / 1000;
+const offset = audioTime - renderTime;
+const adjustedTime = renderTime + offset;</pre>
+      </section>
+
+      <section id="implementation">
+        <p class="eyebrow">Failure paths</p>
+        <h2>实现细节</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>延迟测量</h3>
+            <p>
+              每帧记录“校准后的画面时间 − 音频时间”，展示当前误差、平均值和 P95；P95 小于 50ms
+              才算稳定。
+            </p>
+          </article>
+          <article class="card">
+            <h3>动态校准</h3>
+            <p>开始时记录一对锚点。恢复、变速或检测到大漂移后，重建锚点而不是累计小误差。</p>
+          </article>
+          <article class="card">
+            <h3>降级方案</h3>
+            <p>
+              音频上下文不可用时改用
+              performance.now；音频文件失败时进入无声模式，只保留练习反馈，不写入正式成绩。
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="demo">
+        <p class="eyebrow">Interactive measurement</p>
+        <h2>可视化 Demo</h2>
+        <p>
+          点击开始后，优先读取浏览器真实的
+          AudioContext.currentTime。拖动“模拟画面延迟”可观察校准前后的误差变化。
+        </p>
+        <div class="controls">
+          <button type="button" id="sync-start">开始采样</button>
+          <button type="button" id="sync-reset">重新校准</button>
+          <label
+            >模拟画面延迟 <input id="render-delay" type="range" min="0" max="180" value="0" />
+            <output id="render-delay-value">0ms</output></label
+          >
+        </div>
+        <div class="readout">
+          <div class="metric">音频时间<b id="audio-time">—</b></div>
+          <div class="metric">画面时间<b id="render-time">—</b></div>
+          <div class="metric">同步误差<b id="sync-error">—</b></div>
+          <div class="metric">P95 误差<b id="sync-p95">—</b></div>
+          <div class="metric">时钟来源<b id="clock-source">等待开始</b></div>
+        </div>
+        <canvas
+          id="audio-sync-chart"
+          width="960"
+          height="300"
+          aria-label="同步误差折线图和延迟分布直方图"
+        ></canvas>
+        <p class="status" id="chart-status">Chart.js 加载中；不可用时会使用原生 Canvas 图表。</p>
+      </section>
+
+      <section id="performance">
+        <p class="eyebrow">Measured vs reference</p>
+        <h2>性能数据</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>设备</th>
+              <th>平均同步误差</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Chrome 桌面</td>
+              <td>约 30ms</td>
+              <td class="pending">设备参考值，待真实设备复测</td>
+            </tr>
+            <tr>
+              <td>Safari 移动</td>
+              <td>约 45ms</td>
+              <td class="pending">设备参考值，待真实设备复测</td>
+            </tr>
+            <tr>
+              <td>国产浏览器</td>
+              <td>约 60ms</td>
+              <td class="pending">设备参考值，待真实设备复测</td>
+            </tr>
+            <tr>
+              <td>优化前 / 后</td>
+              <td>约 200ms / 目标 &lt; 50ms</td>
+              <td>目标对比；请以本页实际采样为准</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+    <script>
+      (() => {
+        const byId = (id) => document.getElementById(id);
+        const state = {
+          context: null,
+          running: false,
+          anchorAudio: 0,
+          anchorRender: 0,
+          delay: 0,
+          samples: [],
+          chart: null,
+          frame: 0,
+        };
+        const percentile = (values, ratio) => {
+          if (!values.length) return 0;
+          const sorted = [...values].sort((a, b) => a - b);
+          return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * ratio))];
+        };
+        function clock() {
+          return state.context && state.context.state === 'running'
+            ? { time: state.context.currentTime, source: 'AudioContext.currentTime' }
+            : { time: performance.now() / 1000, source: 'performance.now（无声模式）' };
+        }
+        function calibrate() {
+          const current = clock();
+          state.anchorAudio = current.time;
+          state.anchorRender = performance.now() / 1000;
+          state.samples = [];
+        }
+        function drawFallback() {
+          const canvas = byId('audio-sync-chart');
+          const ctx = canvas.getContext('2d');
+          const width = canvas.width;
+          const height = canvas.height;
+          ctx.clearRect(0, 0, width, height);
+          ctx.strokeStyle = '#315d89';
+          ctx.beginPath();
+          ctx.moveTo(0, height / 2);
+          ctx.lineTo(width, height / 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#7be4ff';
+          ctx.beginPath();
+          state.samples.forEach((sample, index) => {
+            const x = (index / Math.max(1, state.samples.length - 1)) * width;
+            const y = height / 2 - Math.max(-120, Math.min(120, sample.error)) * 1.05;
+            index ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          });
+          ctx.stroke();
+          ctx.fillStyle = '#bdeaff';
+          ctx.fillText('同步误差（ms）— 原生 Canvas 后备图表', 14, 24);
+        }
+        function renderChart() {
+          const labels = state.samples.map((_, index) => String(index + 1));
+          const data = state.samples.map((sample) => Number(sample.error.toFixed(2)));
+          if (window.Chart) {
+            if (!state.chart)
+              state.chart = new window.Chart(byId('audio-sync-chart'), {
+                type: 'line',
+                data: {
+                  labels,
+                  datasets: [
+                    {
+                      label: '同步误差（ms）',
+                      data,
+                      borderColor: '#7be4ff',
+                      pointRadius: 0,
+                      tension: 0.2,
+                    },
+                  ],
+                },
+                options: {
+                  animation: false,
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  scales: { y: { suggestedMin: -60, suggestedMax: 60 } },
+                },
+              });
+            else {
+              state.chart.data.labels = labels;
+              state.chart.data.datasets[0].data = data;
+              state.chart.update('none');
+            }
+            byId('chart-status').textContent = 'Chart.js 正在绘制真实采样数据。';
+          } else drawFallback();
+        }
+        function sample() {
+          if (!state.running) return;
+          const now = performance.now() / 1000;
+          const current = clock();
+          const adjustedRender =
+            now + (state.anchorAudio - state.anchorRender) + state.delay / 1000;
+          const error = (adjustedRender - current.time) * 1000;
+          state.samples.push({ error, at: now });
+          if (state.samples.length > 80) state.samples.shift();
+          byId('audio-time').textContent = current.time.toFixed(3) + 's';
+          byId('render-time').textContent = adjustedRender.toFixed(3) + 's';
+          byId('sync-error').textContent = error.toFixed(1) + 'ms';
+          byId('sync-p95').textContent =
+            percentile(
+              state.samples.map((item) => Math.abs(item.error)),
+              0.95,
+            ).toFixed(1) + 'ms';
+          byId('clock-source').textContent = current.source;
+          renderChart();
+          state.frame = requestAnimationFrame(sample);
+        }
+        async function start() {
+          if (!state.context && window.AudioContext) state.context = new AudioContext();
+          if (state.context && state.context.state !== 'running') {
+            try {
+              await state.context.resume();
+            } catch (_) {}
+          }
+          state.running = !state.running;
+          byId('sync-start').textContent = state.running ? '停止采样' : '开始采样';
+          if (state.running) {
+            calibrate();
+            sample();
+          } else cancelAnimationFrame(state.frame);
+        }
+        byId('sync-start').addEventListener('click', start);
+        byId('sync-reset').addEventListener('click', calibrate);
+        byId('render-delay').addEventListener('input', (event) => {
+          state.delay = Number(event.target.value);
+          byId('render-delay-value').textContent = state.delay + 'ms';
+        });
+        const chartScript = document.createElement('script');
+        chartScript.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js';
+        chartScript.onload = () => {
+          byId('chart-status').textContent = 'Chart.js 已加载，等待采样。';
+        };
+        chartScript.onerror = () => {
+          byId('chart-status').textContent = 'Chart.js 未加载，已切换为原生 Canvas 图表。';
+          drawFallback();
+        };
+        document.head.append(chartScript);
+      })();
+    </script>
+  </body>
+</html>

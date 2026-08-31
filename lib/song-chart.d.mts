@@ -1,6 +1,12 @@
-import type { RhythmNote } from "./game-engine.mjs";
+import type { RhythmNote } from './game-engine.mjs';
 
-export type MelodyNote = Readonly<{ id: string; pitch: number; beat: number; durationBeats: number; velocity: number }>;
+export type MelodyNote = Readonly<{
+  id: string;
+  pitch: number;
+  beat: number;
+  durationBeats: number;
+  velocity: number;
+}>;
 export const SONG_BPM: number;
 export const SONG_LEAD_IN_MS: number;
 export const SONG_BEAT_MS: number;

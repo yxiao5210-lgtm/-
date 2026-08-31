@@ -40,3 +40,4 @@ yarn-error.log*
 /work/
 /.worktrees/
 /vercel-static/
+/pages-dist/

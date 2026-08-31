@@ -1,0 +1,11 @@
+# Generated and vendored files are not source-formatting targets.
+node_modules/
+.next/
+.vinext/
+.wrangler/
+dist/
+coverage/
+pages-dist/
+交付文件/欢乐键旅-单文件版.html
+package-lock.json
+next-env.d.ts

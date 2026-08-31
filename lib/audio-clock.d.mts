@@ -1,4 +1,4 @@
-export type AudioMode = "buffer" | "synth" | "silent-practice";
+export type AudioMode = 'buffer' | 'synth' | 'silent-practice';
 export function createAudioClock(options?: { now?: () => number }): {
   start(songTimeMs?: number, rate?: number): void;
   pause(): number;
@@ -7,8 +7,13 @@ export function createAudioClock(options?: { now?: () => number }): {
   reanchor(songTimeMs: number): void;
   setPlaybackRate(rate: number): void;
   songTime(): number;
-  calibrate(mediaSongTime: number): { kind: "stable" | "visual" | "seek"; driftMs: number };
-  getState(): { anchorSongTime: number; anchorAudioClock: number; playbackRate: number; running: boolean };
+  calibrate(mediaSongTime: number): { kind: 'stable' | 'visual' | 'seek'; driftMs: number };
+  getState(): {
+    anchorSongTime: number;
+    anchorAudioClock: number;
+    playbackRate: number;
+    running: boolean;
+  };
 };
 export function loadAudioWithFallback<T>(options: {
   sources: readonly string[];
