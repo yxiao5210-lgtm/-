@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-test('the first eight bars merge repeated lead taps into twenty-eight melody notes', async () => {
+test('the first eight bars retain all thirty melody notes', async () => {
   const { ODE_TO_JOY_NOTES } = await import('../lib/song-chart.mjs');
   const firstEightBars = ODE_TO_JOY_NOTES.filter((note) => note.beat < 32);
 
-  assert.equal(firstEightBars.length, 28);
+  assert.equal(firstEightBars.length, 30);
   assert.deepEqual(
     firstEightBars.slice(0, 4).map(({ pitch, beat }) => ({ pitch, beat })),
     [
@@ -31,6 +31,14 @@ test('one note table creates a complete four-lane chart with single-press short 
   assert.deepEqual(
     ODE_TO_JOY_CHART.slice(0, 4).map((note) => note.pitch),
     [64, 64, 65, 67],
+  );
+
+  const groupedHold = ODE_TO_JOY_CHART.find((note) => note.id === 'tile-13');
+  assert.deepEqual(groupedHold.holdTicksMs, [500]);
+  assert.equal(groupedHold.duration, 1380);
+  assert.equal(
+    ODE_TO_JOY_CHART.some((note) => note.id === 'tile-14'),
+    false,
   );
 
   for (const [index, note] of ODE_TO_JOY_CHART.entries()) {

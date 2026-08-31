@@ -3,6 +3,7 @@ export type RhythmNote = {
   lane: number;
   hitAt: number;
   duration: number;
+  holdTicksMs?: number[];
   pitch?: number;
   chordId?: string;
   reward?: Readonly<{ kind: 'coin' | 'gem'; amount: number }>;
