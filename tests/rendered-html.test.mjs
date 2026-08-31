@@ -93,3 +93,12 @@ test('matches the recorded black-key geometry and lane-local hit feedback', asyn
   assert.match(css, /\.hit-effect\.hold-complete/);
   assert.match(css, /\.hit-effect-score/);
 });
+
+test('selects chart, audio, and saved results per catalog song', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+
+  assert.match(source, /createPerformanceChart\(songId\)/);
+  assert.match(source, /getSongDefinition\(profile\.selectedSongId\)/);
+  assert.match(source, /song\.audio\.mp3/);
+  assert.match(source, /songs:\s*\{[\s\S]*?\[songId\]/);
+});

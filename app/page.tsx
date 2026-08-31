@@ -10,13 +10,8 @@ import {
   createRunDiagnostic,
   type RunDiagnostic,
 } from '../lib/run-diagnostics.mjs';
-import {
-  beatToMs,
-  createPerformanceChart,
-  ODE_TO_JOY_NOTES,
-  SONG_END_MS,
-  SONG_LEAD_IN_MS,
-} from '../lib/song-chart.mjs';
+import { createPerformanceChart, SONG_LEAD_IN_MS, getSongDefinition } from '../lib/song-chart.mjs';
+import { createSongProfile } from '../lib/song-catalog.mjs';
 
 type Phase =
   'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
@@ -41,14 +36,14 @@ type HitEffect = {
   kind: 'perfect' | 'great' | 'late' | 'hold-complete';
   points: number;
 };
+type SongDefinition = ReturnType<typeof getSongDefinition>;
+type SongProfile = ReturnType<typeof createSongProfile>;
 
 const LANES = [0, 1, 2, 3];
 const KEY_LANES: Record<string, number> = { d: 0, f: 1, j: 2, k: 3 };
 const FALL_MS = 3500;
 const TARGET_Y = 83;
 const SHORT_TILE_HEIGHT = 25;
-const RUN_CHART = createPerformanceChart();
-const RUN_END_MS = SONG_END_MS * 4;
 const DEFAULT_RESOURCES: Resources = {
   hearts: 10,
   coins: 520,
@@ -57,11 +52,10 @@ const DEFAULT_RESOURCES: Resources = {
   heartUpdatedAt: 0,
   progress: 0,
 };
-const AUDIO_URLS = ['/audio/ode-to-joy.mp3', '/audio/ode-to-joy.ogg'];
 const TUTORIAL_KEY = 'joyful-keys-tutorial-seen';
 const PREFERENCES_KEY = 'joyful-keys-preferences';
+const SONG_PROFILE_KEY = 'joyful-keys-song-profile';
 const DEFAULT_PREFERENCES: Preferences = { sound: true, vibration: true, theme: 'energy' };
-const FIRST_REWARD_AT = RUN_CHART.find((note) => note.reward)?.hitAt ?? Number.POSITIVE_INFINITY;
 
 let sharedAudio: HTMLAudioElement | null = null;
 let sharedAudioContext: AudioContext | null = null;
@@ -88,12 +82,12 @@ function getSharedAudioContext() {
   return sharedAudioContext;
 }
 
-async function unlockSharedAudio() {
+async function unlockSharedAudio(song: SongDefinition) {
   const context = getSharedAudioContext();
   if (context?.state === 'suspended') await context.resume().catch(() => undefined);
   const audio = getSharedAudio();
   if (!audio.src) {
-    audio.src = AUDIO_URLS[0];
+    audio.src = song.audio.mp3;
     audio.load();
   }
   audio.volume = 0.001;
@@ -127,10 +121,10 @@ function waitForAudio(audio: HTMLAudioElement, source: string) {
   });
 }
 
-async function prepareEncodedAudio() {
+async function prepareEncodedAudio(song: SongDefinition) {
   const audio = getSharedAudio();
   let lastError = new Error('没有可用音频');
-  for (const source of AUDIO_URLS) {
+  for (const source of [song.audio.mp3, song.audio.ogg]) {
     try {
       await waitForAudio(audio, source);
       return audio;
@@ -152,14 +146,14 @@ function stopSynth() {
   scheduledSynthNodes = [];
 }
 
-function scheduleSynthSong(songTimeMs: number, playbackRate: number) {
+function scheduleSynthSong(song: SongDefinition, songTimeMs: number, playbackRate: number) {
   const context = getSharedAudioContext();
   if (!context) return false;
   stopSynth();
-  const stageStart = Math.floor(songTimeMs / SONG_END_MS) * SONG_END_MS;
+  const stageStart = Math.floor(songTimeMs / song.endMs) * song.endMs;
   const withinStage = songTimeMs - stageStart;
-  for (const note of ODE_TO_JOY_NOTES) {
-    const noteAt = beatToMs(note.beat);
+  for (const note of song.notes) {
+    const noteAt = song.leadInMs + note.beat * (60_000 / song.bpm);
     if (noteAt < withinStage) continue;
     const startsAt = context.currentTime + (noteAt - withinStage) / 1000 / playbackRate;
     const duration = Math.max(0.18, (note.durationBeats * 0.5) / playbackRate);
@@ -222,6 +216,7 @@ export default function Home() {
   const [finalScore, setFinalScore] = useState(0);
   const [panel, setPanel] = useState<LobbyPanel>(null);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
+  const [profile, setProfile] = useState<SongProfile>(() => createSongProfile(undefined, 0));
 
   useEffect(() => {
     const savedText = localStorage.getItem('joyful-keys-resources');
@@ -235,6 +230,22 @@ export default function Home() {
     }
     saveResources(restored);
     const frame = requestAnimationFrame(() => setResources(restored));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    let savedProfile: unknown;
+    let legacyBest = DEFAULT_RESOURCES.best;
+    try {
+      const savedResources = JSON.parse(localStorage.getItem('joyful-keys-resources') ?? 'null');
+      legacyBest = Number.isFinite(savedResources?.best) ? savedResources.best : legacyBest;
+      savedProfile = JSON.parse(localStorage.getItem(SONG_PROFILE_KEY) ?? 'null');
+    } catch {
+      savedProfile = undefined;
+    }
+    const restored = createSongProfile(savedProfile, legacyBest);
+    localStorage.setItem(SONG_PROFILE_KEY, JSON.stringify(restored));
+    const frame = requestAnimationFrame(() => setProfile(restored));
     return () => cancelAnimationFrame(frame);
   }, []);
 
@@ -284,15 +295,38 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const selectedSong = getSongDefinition(profile.selectedSongId);
+  const updateSongProfile = (next: SongProfile | ((current: SongProfile) => SongProfile)) => {
+    setProfile((current) => {
+      const resolved = typeof next === 'function' ? next(current) : next;
+      localStorage.setItem(SONG_PROFILE_KEY, JSON.stringify(resolved));
+      return resolved;
+    });
+  };
+  const onRunComplete = (songId: string, score: number, stars: number) => {
+    updateSongProfile((current) => ({
+      ...current,
+      songs: {
+        ...current.songs,
+        [songId]: {
+          best: Math.max(current.songs[songId].best, score),
+          stars: Math.max(current.songs[songId].stars, stars),
+        },
+      },
+    }));
+  };
   const startRun = () => {
     getSharedAudio().muted = !preferences.sound;
-    void unlockSharedAudio();
+    void unlockSharedAudio(selectedSong);
     setPhase(localStorage.getItem(TUTORIAL_KEY) === '1' ? 'loading' : 'tutorial');
   };
 
   if (phase !== 'lobby')
     return (
       <PlayScreen
+        songId={profile.selectedSongId}
+        song={selectedSong}
+        onRunComplete={onRunComplete}
         phase={phase}
         setPhase={setPhase}
         resources={resources}
@@ -491,6 +525,9 @@ function ResourceBar({
 }
 
 function PlayScreen({
+  songId,
+  song,
+  onRunComplete,
   phase,
   setPhase,
   resources,
@@ -499,6 +536,9 @@ function PlayScreen({
   setFinalScore,
   preferences,
 }: {
+  songId: string;
+  song: SongDefinition;
+  onRunComplete: (songId: string, score: number, stars: number) => void;
   phase: Phase;
   setPhase: (phase: Phase) => void;
   resources: Resources;
@@ -507,7 +547,13 @@ function PlayScreen({
   setFinalScore: (score: number) => void;
   preferences: Preferences;
 }) {
-  const game = useMemo(() => createGameEngine({ notes: RUN_CHART, tuning: GAMEPLAY_TUNING }), []);
+  const runChart = useMemo(() => createPerformanceChart(songId), [songId]);
+  const runEndMs = song.endMs * 4;
+  const firstRewardAt = runChart.find((note) => note.reward)?.hitAt ?? Number.POSITIVE_INFINITY;
+  const game = useMemo(
+    () => createGameEngine({ notes: runChart, tuning: GAMEPLAY_TUNING }),
+    [runChart],
+  );
   const clock = useRef(createAudioClock());
   const [audioMode, setAudioMode] = useState<AudioMode>('file');
   const audioModeRef = useRef<AudioMode>('file');
@@ -536,20 +582,20 @@ function PlayScreen({
   );
   const playFrom = useCallback(
     async (songTimeMs: number) => {
-      const stage = Math.min(3, Math.max(0, Math.floor(songTimeMs / SONG_END_MS)));
+      const stage = Math.min(3, Math.max(0, Math.floor(songTimeMs / song.endMs)));
       const rate = stageRate(stage);
       stageRef.current = stage;
       if (audioModeRef.current === 'file') {
         const audio = getSharedAudio();
         audio.muted = !preferences.sound;
-        audio.currentTime = Math.max(0, songTimeMs - stage * SONG_END_MS) / 1000;
+        audio.currentTime = Math.max(0, songTimeMs - stage * song.endMs) / 1000;
         audio.playbackRate = rate;
         await audio.play();
       } else if (audioModeRef.current === 'synth') {
         const context = getSharedAudioContext();
         if (!context) throw new Error('当前浏览器不支持 WebAudio');
         if (context.state === 'suspended') await context.resume();
-        if (preferences.sound) scheduleSynthSong(songTimeMs, rate);
+        if (preferences.sound) scheduleSynthSong(song, songTimeMs, rate);
       }
       clock.current.start(songTimeMs, rate);
     },
@@ -558,7 +604,7 @@ function PlayScreen({
 
   const beginCountdown = useCallback(
     async (targetSongTime: number) => {
-      const stageStart = Math.floor(targetSongTime / SONG_END_MS) * SONG_END_MS;
+      const stageStart = Math.floor(targetSongTime / song.endMs) * song.endMs;
       const startAt = Math.max(stageStart, targetSongTime - 3000);
       try {
         await playFrom(startAt);
@@ -579,7 +625,7 @@ function PlayScreen({
   useEffect(() => {
     if (phase !== 'loading' || soundPrompt) return;
     let cancelled = false;
-    void prepareEncodedAudio()
+    void prepareEncodedAudio(song)
       .then(() => {
         if (cancelled) return;
         audioModeRef.current = 'file';
@@ -690,6 +736,8 @@ function PlayScreen({
     setFinalScore(score);
     if (!resultCommitted.current) {
       resultCommitted.current = true;
+      const missedNotes = game.getState().notes.filter((note) => note.status === 'missed').length;
+      onRunComplete(songId, score, missedNotes === 0 ? 3 : missedNotes === 1 ? 2 : 1);
       if (audioModeRef.current !== 'silent-practice')
         updateResources((current) => ({
           ...current,
@@ -705,7 +753,7 @@ function PlayScreen({
         audioDriftMs:
           audioModeRef.current === 'file'
             ? clock.current.songTime() -
-              (stageRef.current * SONG_END_MS + getSharedAudio().currentTime * 1000)
+              (stageRef.current * song.endMs + getSharedAudio().currentTime * 1000)
             : 0,
         failureType: game.getState().failureType,
         tuning: { ...GAMEPLAY_TUNING },
@@ -726,7 +774,7 @@ function PlayScreen({
     }
     stopAudio();
     setPhase('results');
-  }, [game, setFinalScore, setPhase, updateResources]);
+  }, [game, onRunComplete, setFinalScore, setPhase, songId, updateResources]);
 
   useEffect(() => {
     if (phase !== 'playing' && phase !== 'countdown') return;
@@ -735,7 +783,7 @@ function PlayScreen({
     const draw = () => {
       const workStarted = performance.now();
       let time = clock.current.songTime();
-      const stage = Math.min(3, Math.floor(time / SONG_END_MS));
+      const stage = Math.min(3, Math.floor(time / song.endMs));
       if (stage !== stageRef.current)
         void playFrom(time).catch(() => {
           audioModeRef.current = getSharedAudioContext() ? 'synth' : 'silent-practice';
@@ -744,7 +792,7 @@ function PlayScreen({
         });
       if (audioModeRef.current === 'file' && time - lastCalibration.current >= 1000) {
         lastCalibration.current = time;
-        const mediaTime = stageRef.current * SONG_END_MS + getSharedAudio().currentTime * 1000;
+        const mediaTime = stageRef.current * song.endMs + getSharedAudio().currentTime * 1000;
         const correction = clock.current.calibrate(mediaTime);
         if (correction.kind !== 'stable') time = mediaTime;
       }
@@ -769,7 +817,7 @@ function PlayScreen({
           recordResult(result, completed?.lane ?? 0, time);
         }
         if (
-          time >= RUN_END_MS &&
+          time >= runEndMs &&
           game.getState().notes.every((note) => note.status === 'hit' || note.status === 'missed')
         ) {
           commitResults();
@@ -850,7 +898,7 @@ function PlayScreen({
       .notes.find((note) => note.status === 'pending' || note.status === 'chord-pending');
     setFailedLane(null);
     setFeedback('继续');
-    void beginCountdown(next?.hitAt ?? Math.min(RUN_END_MS, failedSongTime.current + 3000));
+    void beginCountdown(next?.hitAt ?? Math.min(runEndMs, failedSongTime.current + 3000));
   };
   const restart = () => {
     game.reset();
@@ -871,11 +919,11 @@ function PlayScreen({
     setPhase('lobby');
   };
   const state = game.getState();
-  const currentStage = Math.min(3, Math.floor(elapsed / SONG_END_MS));
+  const currentStage = Math.min(3, Math.floor(elapsed / song.endMs));
   const showBonus =
-    phase === 'playing' && elapsed >= FIRST_REWARD_AT - FALL_MS && elapsed < SONG_END_MS;
+    phase === 'playing' && elapsed >= firstRewardAt - FALL_MS && elapsed < song.endMs;
   const showPerfectRun =
-    phase === 'playing' && elapsed >= SONG_END_MS && elapsed < SONG_END_MS + 1600;
+    phase === 'playing' && elapsed >= song.endMs && elapsed < song.endMs + 1600;
 
   if (phase === 'results')
     return (
@@ -896,7 +944,7 @@ function PlayScreen({
             ‹
           </button>
           <div>
-            <span>欢乐颂</span>
+            <span>{song.title}</span>
             <small>
               {audioMode === 'silent-practice' ? '无声练习 · 不计奖励' : `最高 ${resources.best}`}
             </small>
@@ -1040,7 +1088,9 @@ function PlayScreen({
               {soundPrompt && (
                 <button
                   onClick={() => {
-                    void unlockSharedAudio().then(() => beginCountdown(countdownTarget.current));
+                    void unlockSharedAudio(song).then(() =>
+                      beginCountdown(countdownTarget.current),
+                    );
                   }}
                 >
                   开启并继续
