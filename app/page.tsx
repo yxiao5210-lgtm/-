@@ -954,7 +954,7 @@ function PlayScreen({
       }
       clock.current.start(songTimeMs, rate);
     },
-    [preferences.sound, stageRate],
+    [preferences.sound, song, stageRate],
   );
 
   const beginCountdown = useCallback(
@@ -974,7 +974,7 @@ function PlayScreen({
         setPhase('loading');
       }
     },
-    [playFrom, setPhase],
+    [playFrom, setPhase, song.endMs],
   );
 
   useEffect(() => {
@@ -1002,7 +1002,7 @@ function PlayScreen({
     return () => {
       cancelled = true;
     };
-  }, [beginCountdown, phase, soundPrompt]);
+  }, [beginCountdown, phase, song, soundPrompt]);
 
   const failRun = useCallback(
     (lane: number | null, label: string) => {
@@ -1129,7 +1129,7 @@ function PlayScreen({
     }
     stopAudio();
     setPhase('results');
-  }, [game, onRunComplete, setFinalScore, setPhase, songId, updateResources]);
+  }, [game, onRunComplete, setFinalScore, setPhase, song.endMs, songId, updateResources]);
 
   useEffect(() => {
     if (phase !== 'playing' && phase !== 'countdown') return;
@@ -1184,7 +1184,7 @@ function PlayScreen({
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [commitResults, failRun, game, phase, playFrom, recordResult, setPhase]);
+  }, [commitResults, failRun, game, phase, playFrom, recordResult, runEndMs, setPhase, song.endMs]);
 
   const pressLane = useCallback(
     (lane: number) => {
@@ -1284,6 +1284,7 @@ function PlayScreen({
     return (
       <Results
         score={finalScore}
+        songTitle={song.title}
         resources={resources}
         diagnostic={diagnostic}
         onRestart={restart}
@@ -1496,12 +1497,14 @@ function PlayScreen({
 
 function Results({
   score,
+  songTitle,
   resources,
   diagnostic,
   onRestart,
   onLobby,
 }: {
   score: number;
+  songTitle: string;
   resources: Resources;
   diagnostic: RunDiagnostic | null;
   onRestart: () => void;
@@ -1530,7 +1533,7 @@ function Results({
       <section className="results-screen">
         <ResourceBar resources={resources} />
         <div className="result-title">
-          <span>欢乐颂</span>
+          <span>{songTitle}</span>
           <p>得分</p>
           <strong>{score}</strong>
           <small>历史最高 {resources.best}</small>

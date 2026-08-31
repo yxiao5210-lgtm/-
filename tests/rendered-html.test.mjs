@@ -126,4 +126,7 @@ test('selects chart, audio, and saved results per catalog song', async () => {
   assert.match(source, /getSongDefinition\(profile\.selectedSongId\)/);
   assert.match(source, /song\.audio\.mp3/);
   assert.match(source, /songs:\s*\{[\s\S]*?\[songId\]/);
+  assert.match(source, /songTitle=\{song\.title\}/);
+  assert.match(source, /<span>\{songTitle\}<\/span>/);
+  assert.doesNotMatch(source, /<span>欢乐颂<\/span>/);
 });

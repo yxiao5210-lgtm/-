@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import test from 'node:test';
 import vm from 'node:vm';
 
 const gameFile = new URL('../交付文件/欢乐键旅-单文件版.html', import.meta.url);
+const run = promisify(execFile);
+
+test('standalone build is idempotent', async () => {
+  const script = new URL('../scripts/build-standalone.mjs', import.meta.url);
+  await run(process.execPath, [fileURLToPath(script)]);
+  await run(process.execPath, [fileURLToPath(script)]);
+  const html = await readFile(gameFile, 'utf8');
+
+  assert.equal((html.match(/\/\* STANDALONE_SYNC_START \*\//g) ?? []).length, 1);
+  assert.equal((html.match(/id="standalone-sync-style"/g) ?? []).length, 1);
+});
 
 function chartForSong(html, songId = 'ode-to-joy') {
   const block = html.match(/var SONGS=\{[\s\S]*?(?=\s*function load\(\))/)?.[0];

@@ -76,6 +76,8 @@ html = html
   .replace('t<36000', 't<currentSong().endMs')
   .replace('stageIndex*36000', 'stageIndex*currentSong().endMs')
   .replace('load();renderLobby();', '')
+  .replace(/\n?<style id="standalone-sync-style">[\s\S]*?<\/style>/g, '')
+  .replace(/\n\s*\/\* STANDALONE_SYNC_START \*\/[\s\S]*?\/\* STANDALONE_SYNC_END \*\//g, '')
   .replace(/\n<!-- STANDALONE_SYNC_START -->[\s\S]*?<!-- STANDALONE_SYNC_END -->/, '')
   .replace('</head>', `${addonStyle}\n</head>`)
   .replace(/\r?\n {2}\}\)\(\);\r?\n {2}<\/script>/, `${scopedAddon}\n  })();\n  </script>`);
