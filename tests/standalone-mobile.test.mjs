@@ -174,6 +174,120 @@ test('standalone playfield follows the playing media clock', async () => {
   assert.equal(context.output, 38_500);
 });
 
+test('standalone enters the first crown stage when media ends just before the chart boundary', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const frame = html.match(/function frame\(now\)\{[\s\S]*?\n {4}\}/)?.[0];
+  assert.ok(frame, 'animation frame must be present');
+
+  const context = {
+    phase: 'playing',
+    stageIndex: 0,
+    anchorSong: 0,
+    anchorReal: 0,
+    playbackRate: 1,
+    audioClockActive: true,
+    songAudio: {
+      currentTime: 35.99975,
+      ended: true,
+      playbackRate: 1,
+      play: () => Promise.resolve(),
+    },
+    GAMEPLAY_TUNING: { crownRates: [1.15, 1.3, 1.45], missMs: 300, doubleChordMs: 120 },
+    notes: [
+      {
+        lane: 0,
+        hitAt: 39_000,
+        duration: 0,
+        status: 'pending',
+        el: { style: {}, classList: { toggle() {} } },
+      },
+    ],
+    chart: [{ hitAt: 39_000 }],
+    performance: { now: () => 50_000 },
+    document: { getElementById: () => null },
+    requestAnimationFrame: () => 1,
+    setTimeout() {},
+  };
+  vm.runInNewContext(
+    `var feedback="",hudUpdated=false;
+    function currentSong(){return{endMs:36000}}
+    function currentTime(){return anchorSong+songAudio.currentTime*1000}
+    function setFeedback(value){feedback=value}
+    function updateHud(){hudUpdated=true}
+    function completeHold(){}
+    function tileHeight(){return 25}
+    function fail(){}
+    function finish(){}
+    ${frame};frame(50_000);output={stageIndex,playbackRate,feedback,hudUpdated}`,
+    context,
+  );
+
+  assert.deepEqual(
+    { ...context.output },
+    { stageIndex: 1, playbackRate: 1.15, feedback: '皇冠加速 ×1.15', hudUpdated: true },
+  );
+});
+
+test('standalone crown HUD replaces stars after the main round', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const updateHud = html.match(/function updateHud\(\)\{[\s\S]*?\n {4}\}/)?.[0];
+  assert.ok(updateHud, 'HUD updater must be present');
+  const classes = [new Set(), new Set(), new Set()];
+  const icons = classes.map((values) => ({
+    classList: {
+      toggle(name, enabled) {
+        if (enabled) values.add(name);
+        else values.delete(name);
+      },
+    },
+  }));
+  const context = {
+    score: 10,
+    combo: 3,
+    feedback: '皇冠加速 ×1.15',
+    stageIndex: 1,
+    document: {
+      getElementById: () => null,
+      querySelectorAll: () => icons,
+    },
+  };
+  vm.runInNewContext(`${updateHud};updateHud()`, context);
+
+  assert.deepEqual(
+    classes.map((value) => [...value].sort()),
+    [['crown', 'lit'], ['crown'], ['crown']],
+  );
+});
+
+test('standalone hold start gives immediate pressed-key feedback', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const tuning = html.match(/var GAMEPLAY_TUNING=\{[^;]+\};/)?.[0];
+  const inputRuntime = html.match(/function inWindow[\s\S]*?(?=\s*function releaseLane)/)?.[0];
+  assert.ok(tuning && inputRuntime, 'standalone input runtime must be present');
+  const context = {};
+  vm.runInNewContext(
+    `${tuning}
+    var phase="playing",now=1000,combo=0,score=0,feedback="",effect=null;
+    var notes=[{id:"hold",lane:1,hitAt:1000,duration:800,status:"pending"}];
+    function currentTime(){return now}
+    function fail(){}
+    function setFeedback(value){feedback=value}
+    function showHitEffect(lane,kind,points){effect={lane:lane,kind:kind,points:points}}
+    function tone(){}
+    function updateHud(){}
+    ${inputRuntime}
+    pressLane(1);output={status:notes[0].status,feedback:feedback,effect:effect};`,
+    context,
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(context.output)), {
+    status: 'holding',
+    feedback: '保持',
+    effect: { lane: 1, kind: 'hold-start', points: 0 },
+  });
+  assert.match(html, /kind==="hold-start"\?"按住":"\+"\+points/);
+});
+
 test('standalone hit feedback is a short neutral click instead of a second melody note', async () => {
   const html = await readFile(gameFile, 'utf8');
   const tone = html.match(/function tone\(pitch,longTone\)\{[\s\S]*?\n {4}\}/)?.[0];

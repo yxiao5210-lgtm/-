@@ -51,7 +51,7 @@ type Preferences = {
 type HitEffect = {
   id: number;
   lane: number;
-  kind: 'perfect' | 'great' | 'late' | 'hold-complete';
+  kind: 'perfect' | 'great' | 'late' | 'hold-start' | 'hold-complete';
   points: number;
 };
 type SongDefinition = ReturnType<typeof getSongDefinition>;
@@ -1076,6 +1076,7 @@ function PlayScreen({
         if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'hold-start') {
         setFeedback('保持');
+        showHitEffect(lane, 'hold-start', 0);
         if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'hold-complete') {
         setFeedback('长键完成');
@@ -1401,7 +1402,9 @@ function PlayScreen({
             className={`hit-effect lane-${effect.lane} ${effect.kind}`}
             aria-hidden="true"
           >
-            <span className="hit-effect-score">+{effect.points}</span>
+            <span className="hit-effect-score">
+              {effect.kind === 'hold-start' ? '按住' : `+${effect.points}`}
+            </span>
             <i />
             <i />
             <i />
