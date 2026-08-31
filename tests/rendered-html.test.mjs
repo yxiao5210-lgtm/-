@@ -61,3 +61,18 @@ test('keeps the first-run tutorial and recorded bonus feedback in the H5 client'
   assert.match(css, /\.tutorial-card/);
   assert.match(css, /\.bonus-hud/);
 });
+
+test('ships real local song, settings, and skin panels instead of placeholder notices', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+
+  assert.match(source, /joyful-keys-preferences/);
+  assert.match(source, /曲库面板/);
+  assert.match(source, /role="switch"/);
+  assert.match(source, /声音/);
+  assert.match(source, /震动/);
+  assert.match(source, /元气粉/);
+  assert.match(source, /夜空蓝/);
+  assert.match(css, /\.theme-midnight/);
+  assert.match(css, /\.lobby-modal/);
+});

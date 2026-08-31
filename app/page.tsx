@@ -29,6 +29,12 @@ type Resources = {
   progress?: number;
 };
 type AudioMode = 'file' | 'synth' | 'silent-practice';
+type LobbyPanel = 'library' | 'settings' | 'skins' | null;
+type Preferences = {
+  sound: boolean;
+  vibration: boolean;
+  theme: 'energy' | 'midnight';
+};
 
 const LANES = [0, 1, 2, 3];
 const KEY_LANES: Record<string, number> = { d: 0, f: 1, j: 2, k: 3 };
@@ -46,6 +52,8 @@ const DEFAULT_RESOURCES: Resources = {
 };
 const AUDIO_URLS = ['/audio/ode-to-joy.mp3', '/audio/ode-to-joy.ogg'];
 const TUTORIAL_KEY = 'joyful-keys-tutorial-seen';
+const PREFERENCES_KEY = 'joyful-keys-preferences';
+const DEFAULT_PREFERENCES: Preferences = { sound: true, vibration: true, theme: 'energy' };
 const FIRST_REWARD_AT = RUN_CHART.find((note) => note.reward)?.hitAt ?? Number.POSITIVE_INFINITY;
 
 let sharedAudio: HTMLAudioElement | null = null;
@@ -198,6 +206,8 @@ export default function Home() {
   const [resources, setResources] = useState<Resources>(DEFAULT_RESOURCES);
   const [notice, setNotice] = useState('这里是世界频道，和世界好友畅聊吧');
   const [finalScore, setFinalScore] = useState(0);
+  const [panel, setPanel] = useState<LobbyPanel>(null);
+  const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
 
   useEffect(() => {
     const savedText = localStorage.getItem('joyful-keys-resources');
@@ -213,6 +223,29 @@ export default function Home() {
     const frame = requestAnimationFrame(() => setResources(restored));
     return () => cancelAnimationFrame(frame);
   }, []);
+
+  useEffect(() => {
+    let restored: Preferences | null = null;
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? 'null');
+      if (saved)
+        restored = {
+          sound: saved.sound !== false,
+          vibration: saved.vibration !== false,
+          theme: saved.theme === 'midnight' ? 'midnight' : 'energy',
+        };
+    } catch {
+      /* keep safe defaults */
+    }
+    if (!restored) return;
+    const frame = requestAnimationFrame(() => setPreferences(restored));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const updatePreferences = (next: Preferences) => {
+    setPreferences(next);
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(next));
+  };
 
   const updateResources = useCallback((next: Resources | ((current: Resources) => Resources)) => {
     setResources((current) => {
@@ -238,6 +271,7 @@ export default function Home() {
   }, []);
 
   const startRun = () => {
+    getSharedAudio().muted = !preferences.sound;
     void unlockSharedAudio();
     setPhase(localStorage.getItem(TUTORIAL_KEY) === '1' ? 'loading' : 'tutorial');
   };
@@ -251,11 +285,12 @@ export default function Home() {
         updateResources={updateResources}
         finalScore={finalScore}
         setFinalScore={setFinalScore}
+        preferences={preferences}
       />
     );
 
   return (
-    <main className="game-shell">
+    <main className={`game-shell theme-${preferences.theme}`}>
       <section className="lobby" aria-label="钢琴节奏游戏大厅">
         <ResourceBar resources={resources} onNotice={setNotice} />
         <div className="title-lockup">
@@ -277,6 +312,7 @@ export default function Home() {
           </button>
         </aside>
         <aside className="side-actions right-actions">
+          <button onClick={() => setPanel('settings')}>设置</button>
           <button onClick={() => setNotice('手速测试：保持节奏，连续命中')}>
             手速
             <i />
@@ -316,7 +352,7 @@ export default function Home() {
             <button className="start-button" onClick={startRun}>
               开始演奏
             </button>
-            <button className="orb" onClick={() => setNotice('曲库：欢乐颂已选中')}>
+            <button className="orb" onClick={() => setPanel('library')}>
               曲库
             </button>
           </div>
@@ -331,11 +367,85 @@ export default function Home() {
             家族
             <i />
           </button>
-          <button onClick={() => setNotice('已装备元气粉套装')}>
+          <button onClick={() => setPanel('skins')}>
             皮肤
             <i />
           </button>
         </nav>
+        {panel && (
+          <div className="lobby-modal" role="dialog" aria-modal="true">
+            <section aria-label={panel === 'library' ? '曲库面板' : undefined}>
+              <button className="modal-close" aria-label="关闭" onClick={() => setPanel(null)}>
+                ×
+              </button>
+              {panel === 'library' && (
+                <>
+                  <h2>曲库</h2>
+                  <button
+                    className="song-card selected"
+                    onClick={() => {
+                      setPanel(null);
+                      setNotice('已选择欢乐颂');
+                    }}
+                  >
+                    <strong>欢乐颂</strong>
+                    <span>已选择 · 普通</span>
+                  </button>
+                  <button className="song-card" disabled>
+                    <strong>下一首</strong>
+                    <span>完成欢乐颂后解锁</span>
+                  </button>
+                </>
+              )}
+              {panel === 'settings' && (
+                <>
+                  <h2>设置</h2>
+                  <button
+                    className="setting-row"
+                    role="switch"
+                    aria-checked={preferences.sound}
+                    onClick={() => updatePreferences({ ...preferences, sound: !preferences.sound })}
+                  >
+                    <span>声音</span>
+                    <b>{preferences.sound ? '开' : '关'}</b>
+                  </button>
+                  <button
+                    className="setting-row"
+                    role="switch"
+                    aria-checked={preferences.vibration}
+                    onClick={() =>
+                      updatePreferences({ ...preferences, vibration: !preferences.vibration })
+                    }
+                  >
+                    <span>震动</span>
+                    <b>{preferences.vibration ? '开' : '关'}</b>
+                  </button>
+                </>
+              )}
+              {panel === 'skins' && (
+                <>
+                  <h2>皮肤</h2>
+                  <div className="skin-grid">
+                    <button
+                      className={preferences.theme === 'energy' ? 'selected' : ''}
+                      onClick={() => updatePreferences({ ...preferences, theme: 'energy' })}
+                    >
+                      <i className="skin-energy" />
+                      元气粉
+                    </button>
+                    <button
+                      className={preferences.theme === 'midnight' ? 'selected' : ''}
+                      onClick={() => updatePreferences({ ...preferences, theme: 'midnight' })}
+                    >
+                      <i className="skin-midnight" />
+                      夜空蓝
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+        )}
       </section>
     </main>
   );
@@ -373,6 +483,7 @@ function PlayScreen({
   updateResources,
   finalScore,
   setFinalScore,
+  preferences,
 }: {
   phase: Phase;
   setPhase: (phase: Phase) => void;
@@ -380,6 +491,7 @@ function PlayScreen({
   updateResources: (next: Resources | ((current: Resources) => Resources)) => void;
   finalScore: number;
   setFinalScore: (score: number) => void;
+  preferences: Preferences;
 }) {
   const game = useMemo(() => createGameEngine({ notes: RUN_CHART, tuning: GAMEPLAY_TUNING }), []);
   const clock = useRef(createAudioClock());
@@ -415,6 +527,7 @@ function PlayScreen({
       stageRef.current = stage;
       if (audioModeRef.current === 'file') {
         const audio = getSharedAudio();
+        audio.muted = !preferences.sound;
         audio.currentTime = Math.max(0, songTimeMs - stage * SONG_END_MS) / 1000;
         audio.playbackRate = rate;
         await audio.play();
@@ -422,11 +535,11 @@ function PlayScreen({
         const context = getSharedAudioContext();
         if (!context) throw new Error('当前浏览器不支持 WebAudio');
         if (context.state === 'suspended') await context.resume();
-        scheduleSynthSong(songTimeMs, rate);
+        if (preferences.sound) scheduleSynthSong(songTimeMs, rate);
       }
       clock.current.start(songTimeMs, rate);
     },
-    [stageRate],
+    [preferences.sound, stageRate],
   );
 
   const beginCountdown = useCallback(
@@ -482,10 +595,10 @@ function PlayScreen({
       stopAudio();
       setFailedLane(lane);
       setFeedback(label);
-      vibrate([...GAMEPLAY_TUNING.missVibrationPattern]);
+      if (preferences.vibration) vibrate([...GAMEPLAY_TUNING.missVibrationPattern]);
       setPhase('failed');
     },
-    [setPhase],
+    [preferences.vibration, setPhase],
   );
   const recordResult = useCallback(
     (result: HitResult, lane: number, timeMs: number) => {
@@ -514,26 +627,27 @@ function PlayScreen({
         const kind = result.kind;
         setFeedback(kind === 'perfect' ? 'Perfect' : 'Great');
         setBurst({ id: performance.now(), kind });
-        vibrate(
-          kind === 'perfect'
-            ? GAMEPLAY_TUNING.perfectVibrationMs
-            : GAMEPLAY_TUNING.greatVibrationMs,
-        );
-        playTapFeedback();
+        if (preferences.vibration)
+          vibrate(
+            kind === 'perfect'
+              ? GAMEPLAY_TUNING.perfectVibrationMs
+              : GAMEPLAY_TUNING.greatVibrationMs,
+          );
+        if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'late') {
         setFeedback('稍晚');
-        playTapFeedback();
+        if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'chord-pending') {
         setFeedback('双键');
-        playTapFeedback();
+        if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'hold-start') {
         setFeedback('保持');
-        playTapFeedback();
+        if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'hold-complete') setFeedback('长键完成');
       else if (result.kind === 'miss')
         failRun(lane, game.getState().failureType === 'hold-released-early' ? '松开太早' : 'Miss');
     },
-    [failRun, game, updateResources],
+    [failRun, game, preferences.sound, preferences.vibration, updateResources],
   );
 
   const commitResults = useCallback(() => {
@@ -738,7 +852,7 @@ function PlayScreen({
     );
 
   return (
-    <main className="game-shell">
+    <main className={`game-shell theme-${preferences.theme}`}>
       <section className={`playfield stage-${currentStage}`} aria-label="四轨钢琴块谱面">
         <div className="play-topbar">
           <button onClick={leaveRun} aria-label="返回大厅">

@@ -147,7 +147,12 @@ test('standalone hit feedback is a short neutral click instead of a second melod
     });
   }
 
-  const context = { window: { AudioContext }, toneContext: null, events };
+  const context = {
+    window: { AudioContext },
+    toneContext: null,
+    prefs: { sound: true },
+    events,
+  };
   vm.runInNewContext(`${tone};tone(64,true);output=events`, context);
 
   assert.equal(context.output.frequency, 900);
@@ -196,4 +201,17 @@ test('standalone build includes the first-run tutorial and main-round bonus run'
   assert.match(html, /短块点一下/);
   assert.match(html, /按住下落的长黑块/);
   assert.match(html, /完美演奏!!/);
+});
+
+test('standalone build keeps local settings and skins functional without a backend', async () => {
+  const html = await readFile(gameFile, 'utf8');
+
+  assert.match(html, /joyful-keys-preferences/);
+  assert.match(html, /id="library"/);
+  assert.match(html, /id="settings"/);
+  assert.match(html, /id="skins"/);
+  assert.match(html, /role="switch"/);
+  assert.match(html, /元气粉/);
+  assert.match(html, /夜空蓝/);
+  assert.match(html, /theme-midnight/);
 });
