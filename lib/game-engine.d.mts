@@ -5,6 +5,7 @@ export type RhythmNote = {
   duration: number;
   pitch?: number;
   chordId?: string;
+  reward?: Readonly<{ kind: 'coin' | 'gem'; amount: number }>;
   status?: 'pending' | 'chord-pending' | 'holding' | 'hit' | 'missed';
 };
 export type GameState = {

@@ -170,3 +170,30 @@ test('standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic 
   assert.match(html, /tone\(note\.pitch/);
   assert.doesNotMatch(html, /frequency\.value=\[261\.63,329\.63,392,523\.25\]\[lane\]/);
 });
+
+test('standalone build includes the first-run tutorial and main-round bonus run', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\()/)?.[0];
+  assert.ok(block, 'chart setup must be present');
+  const context = {};
+  vm.runInNewContext(block, context);
+  const rewards = context.chart.filter((note) => note.reward);
+
+  assert.equal(rewards.length, 7);
+  assert.equal(
+    rewards
+      .filter((note) => note.reward.kind === 'coin')
+      .reduce((sum, note) => sum + note.reward.amount, 0),
+    300,
+  );
+  assert.equal(
+    rewards
+      .filter((note) => note.reward.kind === 'gem')
+      .reduce((sum, note) => sum + note.reward.amount, 0),
+    5,
+  );
+  assert.match(html, /joyful-keys-tutorial-seen/);
+  assert.match(html, /短块点一下/);
+  assert.match(html, /按住下落的长黑块/);
+  assert.match(html, /完美演奏!!/);
+});

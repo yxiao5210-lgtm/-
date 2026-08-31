@@ -46,3 +46,18 @@ test('ships a budgeted mascot and the exact accessible playfield palette', async
     access(new URL('../app/_sites-preview/SkeletonPreview.tsx', import.meta.url)),
   );
 });
+
+test('keeps the first-run tutorial and recorded bonus feedback in the H5 client', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+
+  assert.match(source, /joyful-keys-tutorial-seen/);
+  assert.match(source, /短块点一下/);
+  assert.match(source, /按住下落的长黑块/);
+  assert.match(source, /完美演奏!!/);
+  assert.match(source, /reward-\$\{note\.reward\.kind\}/);
+  assert.match(css, /\.tile\.reward-coin/);
+  assert.match(css, /\.tile\.reward-gem/);
+  assert.match(css, /\.tutorial-card/);
+  assert.match(css, /\.bonus-hud/);
+});

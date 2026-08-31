@@ -47,6 +47,32 @@ test('spending a heart starts the recovery clock when the meter was full', async
   assert.equal(spent.heartUpdatedAt, 1_700_000_000_000);
 });
 
+test('resource recovery handles defaults, caps, and an empty meter safely', async () => {
+  const { HEART_REGEN_MS, restoreResources, spendHeart } =
+    await import('../lib/resource-state.mjs');
+  const now = 1_700_000_000_000;
+
+  assert.deepEqual(restoreResources(undefined, now), {
+    hearts: 10,
+    coins: 520,
+    gems: 13,
+    best: 0,
+    heartUpdatedAt: now,
+  });
+
+  const full = restoreResources(
+    { hearts: 9, coins: 1, gems: 2, best: 3, heartUpdatedAt: now - HEART_REGEN_MS * 3 },
+    now,
+  );
+  assert.equal(full.hearts, 10);
+  assert.equal(full.heartUpdatedAt, now);
+
+  const partial = { hearts: 4, coins: 1, gems: 2, best: 3, heartUpdatedAt: now - 1 };
+  assert.deepEqual(restoreResources(partial, now), partial);
+  assert.equal(spendHeart({ ...partial, hearts: 0 }, now).hearts, 0);
+  assert.equal(spendHeart(partial, now).heartUpdatedAt, partial.heartUpdatedAt);
+});
+
 test('tapping the hittable lane consumes the note and awards combo score', async () => {
   let gameModule;
   try {

@@ -18,7 +18,8 @@ import {
   SONG_LEAD_IN_MS,
 } from '../lib/song-chart.mjs';
 
-type Phase = 'lobby' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
+type Phase =
+  'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
 type Resources = {
   hearts: number;
   coins: number;
@@ -44,6 +45,8 @@ const DEFAULT_RESOURCES: Resources = {
   progress: 0,
 };
 const AUDIO_URLS = ['/audio/ode-to-joy.mp3', '/audio/ode-to-joy.ogg'];
+const TUTORIAL_KEY = 'joyful-keys-tutorial-seen';
+const FIRST_REWARD_AT = RUN_CHART.find((note) => note.reward)?.hitAt ?? Number.POSITIVE_INFINITY;
 
 let sharedAudio: HTMLAudioElement | null = null;
 let sharedAudioContext: AudioContext | null = null;
@@ -236,7 +239,7 @@ export default function Home() {
 
   const startRun = () => {
     void unlockSharedAudio();
-    setPhase('loading');
+    setPhase(localStorage.getItem(TUTORIAL_KEY) === '1' ? 'loading' : 'tutorial');
   };
 
   if (phase !== 'lobby')
@@ -390,7 +393,9 @@ function PlayScreen({
   const [soundPrompt, setSoundPrompt] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [diagnostic, setDiagnostic] = useState<RunDiagnostic | null>(null);
+  const [bonus, setBonus] = useState({ coins: 0, gems: 0 });
   const activePointers = useRef(new Map<number, number>());
+  const collectedRewards = useRef(new Set<string>());
   const countdownTarget = useRef(SONG_LEAD_IN_MS);
   const stageRef = useRef(0);
   const failedSongTime = useRef(0);
@@ -488,6 +493,23 @@ function PlayScreen({
         ? game.getState().notes.find((candidate) => candidate.id === result.noteId)
         : undefined;
       if (note) inputOffsets.current.push(Math.round(timeMs - note.hitAt));
+      if (
+        note?.reward &&
+        (result.kind === 'perfect' || result.kind === 'great' || result.kind === 'late') &&
+        !collectedRewards.current.has(note.id)
+      ) {
+        collectedRewards.current.add(note.id);
+        const amount = note.reward.amount;
+        setBonus((current) => ({
+          coins: current.coins + (note.reward?.kind === 'coin' ? amount : 0),
+          gems: current.gems + (note.reward?.kind === 'gem' ? amount : 0),
+        }));
+        updateResources((current) => ({
+          ...current,
+          coins: current.coins + (note.reward?.kind === 'coin' ? amount : 0),
+          gems: current.gems + (note.reward?.kind === 'gem' ? amount : 0),
+        }));
+      }
       if (result.kind === 'perfect' || result.kind === 'great') {
         const kind = result.kind;
         setFeedback(kind === 'perfect' ? 'Perfect' : 'Great');
@@ -511,7 +533,7 @@ function PlayScreen({
       else if (result.kind === 'miss')
         failRun(lane, game.getState().failureType === 'hold-released-early' ? '松开太早' : 'Miss');
     },
-    [failRun, game],
+    [failRun, game, updateResources],
   );
 
   const commitResults = useCallback(() => {
@@ -687,6 +709,8 @@ function PlayScreen({
     setFeedback('准备');
     setFailedLane(null);
     setDiagnostic(null);
+    setBonus({ coins: 0, gems: 0 });
+    collectedRewards.current.clear();
     setSoundPrompt(false);
     setPhase('loading');
   };
@@ -697,6 +721,10 @@ function PlayScreen({
   const state = game.getState();
   const currentStage = Math.min(3, Math.floor(elapsed / SONG_END_MS));
   const mainProgress = Math.min(1, elapsed / SONG_END_MS);
+  const showBonus =
+    phase === 'playing' && elapsed >= FIRST_REWARD_AT - FALL_MS && elapsed < SONG_END_MS;
+  const showPerfectRun =
+    phase === 'playing' && elapsed >= SONG_END_MS && elapsed < SONG_END_MS + 1600;
 
   if (phase === 'results')
     return (
@@ -735,6 +763,12 @@ function PlayScreen({
                 <i key={crown} className={`crown ${currentStage >= crown ? 'lit' : ''}`} />
               ))}
         </div>
+        {showBonus && (
+          <div className="bonus-hud" aria-label="奖励块收集进度">
+            <span className="bonus-coin">{bonus.coins}</span>
+            <span className="bonus-gem">{bonus.gems}</span>
+          </div>
+        )}
         <div className="lanes">
           {LANES.map((lane) => (
             <button
@@ -775,7 +809,7 @@ function PlayScreen({
                   return (
                     <span
                       key={note.id}
-                      className={`tile ${note.duration ? 'long' : ''} ${note.chordId ? 'double' : ''} ${note.status === 'holding' ? 'holding' : ''}`}
+                      className={`tile ${note.duration ? 'long' : ''} ${note.chordId ? 'double' : ''} ${note.reward ? `reward-${note.reward.kind}` : ''} ${note.status === 'holding' ? 'holding' : ''}`}
                       style={
                         {
                           '--tile-top': `${top}%`,
@@ -783,6 +817,7 @@ function PlayScreen({
                         } as React.CSSProperties
                       }
                     >
+                      {note.reward && <span className="reward-icon" aria-hidden="true" />}
                       {note.status === 'holding' && <em />}
                     </span>
                   );
@@ -798,6 +833,29 @@ function PlayScreen({
             {Array.from({ length: burst.kind === 'perfect' ? 12 : 6 }, (_, index) => (
               <i key={index} style={{ '--particle': index } as React.CSSProperties} />
             ))}
+          </div>
+        )}
+        {showPerfectRun && <div className="perfect-run">完美演奏!!</div>}
+        {phase === 'tutorial' && (
+          <div className="modal-shade tutorial-shade">
+            <section className="tutorial-card" aria-label="新手教学">
+              <h2>按住下落的长黑块</h2>
+              <div className="tutorial-lanes" aria-hidden="true">
+                <i />
+                <i className="short-tile" />
+                <i />
+                <i className="long-tile" />
+              </div>
+              <p>短块点一下</p>
+              <button
+                onClick={() => {
+                  localStorage.setItem(TUTORIAL_KEY, '1');
+                  setPhase('loading');
+                }}
+              >
+                我知道了
+              </button>
+            </section>
           </div>
         )}
         {phase === 'countdown' && (

@@ -64,3 +64,24 @@ test('builds a main round followed by three isolated crown rounds', async () => 
     chart[firstChordIndex + ODE_TO_JOY_CHART.length].chordId,
   );
 });
+
+test('ends the main round with the recorded coin and diamond bonus run', async () => {
+  const { createPerformanceChart } = await import('../lib/song-chart.mjs');
+  const chart = createPerformanceChart();
+  const rewards = chart.filter((note) => note.reward);
+
+  assert.equal(rewards.length, 7);
+  assert.ok(rewards.every((note) => note.stage === 0 && note.duration === 0));
+  assert.equal(
+    rewards
+      .filter((note) => note.reward.kind === 'coin')
+      .reduce((sum, note) => sum + note.reward.amount, 0),
+    300,
+  );
+  assert.equal(
+    rewards
+      .filter((note) => note.reward.kind === 'gem')
+      .reduce((sum, note) => sum + note.reward.amount, 0),
+    5,
+  );
+});

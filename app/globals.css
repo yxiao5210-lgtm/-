@@ -504,6 +504,54 @@ button:disabled {
   outline: 2px solid #ffef7b;
   outline-offset: -3px;
 }
+.tile.reward-coin {
+  background: linear-gradient(160deg, #ffd43e, #f2a900);
+  box-shadow: inset 0 -2px #d88d00;
+}
+.tile.reward-gem {
+  background: linear-gradient(160deg, #d87bff, #7c37d9);
+  box-shadow: inset 0 -2px #5520a2;
+}
+.reward-icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px #6a490055;
+}
+.reward-coin .reward-icon::before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  top: 9px;
+  width: 13px;
+  height: 20px;
+  border-top: 5px solid #e7a200;
+  border-right: 5px solid #e7a200;
+  transform: rotate(-8deg);
+}
+.reward-coin .reward-icon::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 25px;
+  width: 14px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e7a200;
+  transform: rotate(-18deg);
+}
+.reward-gem .reward-icon::before {
+  content: '';
+  position: absolute;
+  inset: 10px 8px;
+  background: linear-gradient(135deg, #efc7ff, #7b36d8 62%);
+  clip-path: polygon(20% 0, 80% 0, 100% 36%, 50% 100%, 0 36%);
+}
 .hit-pad {
   position: absolute;
   z-index: 2;
@@ -603,6 +651,114 @@ button:disabled {
   inset: 0;
   background: radial-gradient(circle at 50% 45%, transparent 0 25%, #0002 70%);
   pointer-events: none;
+}
+.tutorial-card {
+  position: relative;
+  z-index: 1;
+  width: min(92%, 350px);
+  padding: 26px 18px 18px;
+  color: #fff;
+  text-align: center;
+}
+.tutorial-card h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.tutorial-lanes {
+  position: relative;
+  height: 48vh;
+  max-height: 480px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  overflow: hidden;
+  border: 1px solid #c4edff;
+  background: linear-gradient(#70b9ff, #bce6ff);
+  box-shadow: 0 10px 35px #001a4f88;
+}
+.tutorial-lanes i {
+  position: relative;
+  border-left: 1px solid #fff8;
+}
+.tutorial-lanes i::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: #07090c;
+}
+.tutorial-lanes .short-tile::before {
+  top: 48%;
+  height: 24%;
+}
+.tutorial-lanes .long-tile::before {
+  top: 8%;
+  height: 35%;
+  background: linear-gradient(#24c9ff, #07090c 45%);
+}
+.tutorial-card p {
+  position: absolute;
+  left: 36px;
+  top: 55%;
+  margin: 0;
+  font-weight: 900;
+  text-shadow: 0 2px 5px #174987;
+}
+.tutorial-card button {
+  width: 200px;
+  height: 58px;
+  margin-top: 18px;
+  border: 3px solid #ff9bae;
+  border-radius: 30px;
+  background: linear-gradient(100deg, #ff467a, #ffc17a);
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: 0 8px 20px #001b5177;
+}
+.bonus-hud {
+  position: absolute;
+  z-index: 11;
+  top: 14%;
+  right: 10px;
+  display: grid;
+  gap: 4px;
+  color: #fff;
+  font-weight: 900;
+  text-shadow: 0 1px 3px #345;
+  pointer-events: none;
+}
+.bonus-hud span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bonus-hud span::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: #ffc72f;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.bonus-hud .bonus-gem::before {
+  border-radius: 3px;
+  background: #8f43df;
+  transform: rotate(45deg) scale(0.75);
+}
+.perfect-run {
+  position: absolute;
+  z-index: 13;
+  left: 0;
+  right: 0;
+  top: 19%;
+  color: #d9fbff;
+  font-size: clamp(34px, 10vw, 58px);
+  font-weight: 1000;
+  text-align: center;
+  text-shadow:
+    0 3px 0 #258cbf,
+    0 0 14px #fff;
+  pointer-events: none;
+  animation: countPop 0.8s ease-out;
 }
 
 .results-screen {
