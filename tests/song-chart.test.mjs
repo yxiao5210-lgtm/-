@@ -95,3 +95,35 @@ test('ends the main round with the recorded coin and diamond bonus run', async (
     5,
   );
 });
+
+test('builds all catalog songs from one note table each without double notes', async () => {
+  const { createPerformanceChart, getSongChart, getSongDefinition } = await import(
+    '../lib/song-chart.mjs'
+  );
+
+  for (const id of ['twinkle', 'ode-to-joy', 'canon']) {
+    const song = getSongDefinition(id);
+    const chart = getSongChart(id);
+
+    assert.equal(song.id, id);
+    assert.equal(new Set(chart.map((note) => note.lane)).size, 4);
+    assert.ok(chart.filter((note) => note.duration > 0).length >= 3);
+    assert.equal(chart.some((note) => note.chordId), false);
+    assert.equal(createPerformanceChart(id).length, chart.length * 4);
+    assert.match(song.audio.mp3, new RegExp(`/audio/${id}\\.mp3$`));
+  }
+});
+
+test('uses the same source onset for every rendered tile and synthesized note', async () => {
+  const { getSongChart, getSongDefinition } = await import('../lib/song-chart.mjs');
+
+  for (const id of ['twinkle', 'ode-to-joy', 'canon']) {
+    const song = getSongDefinition(id);
+    const chartHits = new Set(getSongChart(id).map((note) => note.hitAt));
+    const sourceOnsets = song.notes
+      .filter((note) => !note.isHoldContinuation)
+      .map((note) => song.leadInMs + note.beat * (60_000 / song.bpm));
+
+    assert.ok(sourceOnsets.every((hitAt) => chartHits.has(hitAt)));
+  }
+});
