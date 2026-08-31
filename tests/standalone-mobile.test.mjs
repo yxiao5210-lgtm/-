@@ -5,41 +5,64 @@ import vm from 'node:vm';
 
 const gameFile = new URL('../交付文件/欢乐键旅-单文件版.html', import.meta.url);
 
+function chartForSong(html, songId = 'ode-to-joy') {
+  const block = html.match(/var SONGS=\{[\s\S]*?(?=\s*function load\(\))/)?.[0];
+  assert.ok(block, 'song setup must be present');
+  const context = {};
+  vm.runInNewContext(`${block}; output = SONGS[${JSON.stringify(songId)}].chart`, context);
+  return context.output;
+}
+
+test('standalone embeds all catalog rules and audio within the size budget', async () => {
+  const html = await readFile(gameFile, 'utf8');
+
+  assert.match(html, /var SONGS=\{/);
+  assert.match(html, /"twinkle"/);
+  assert.match(html, /"ode-to-joy"/);
+  assert.match(html, /"canon"/);
+  assert.equal((html.match(/data:audio\/mpeg;base64,/g) ?? []).length, 3);
+  assert.match(html, /function chartForSong\(id\)/);
+  assert.match(html, /function isSongUnlocked\(id\)\{return id!=="canon"\|\|totalStars\(\)>=3\}/);
+  assert.match(html, /setTimeout\(stopPreview,15000\)/);
+  assert.doesNotMatch(html, /^\s{4}load\(\);renderLobby\(\);$/m);
+  assert.ok(
+    html.indexOf('STANDALONE_SYNC_START') < html.lastIndexOf('})();'),
+    'standalone enhancements must stay inside the legacy runtime scope',
+  );
+  assert.match(html, /累计获得 3 星后解锁/);
+  assert.match(html, /正在加载：/);
+  assert.ok((await stat(gameFile)).size <= 1_000_000);
+});
+
 test('standalone chart needs one press per short note and no lead tap for a hold', async () => {
   const html = await readFile(gameFile, 'utf8');
-  const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\(\))/)?.[0];
-  assert.ok(block, 'chart setup must be present');
-  const context = {};
-  vm.runInNewContext(block, context);
+  const chart = chartForSong(html);
 
   assert.equal(
-    context.chart.some((note) => note.chordId),
+    chart.some((note) => note.chordId),
     false,
   );
-  const groupedHold = context.chart.find((note) => note.id === 'tile-13-stage-0');
+  const groupedHold = chart.find((note) => note.id === 'tile-13-stage-0');
   assert.deepEqual([...groupedHold.holdTicksMs], [500]);
   assert.equal(
-    context.chart.some((note) => note.id === 'tile-14-stage-0'),
+    chart.some((note) => note.id === 'tile-14-stage-0'),
     false,
   );
   assert.match(html, /class="hold-tick"/);
-  for (const [index, note] of context.chart.entries()) {
+  for (const [index, note] of chart.entries()) {
     if (note.duration <= 0) continue;
-    const previous = context.chart[index - 1];
+    const previous = chart[index - 1];
     assert.ok(!previous || previous.lane !== note.lane || note.hitAt - previous.hitAt > 500);
   }
 });
 
 test('standalone build leaves recovery time after long notes', async () => {
   const html = await readFile(gameFile, 'utf8');
-  const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\()/)?.[0];
-  assert.ok(block, 'chart setup must be present');
-  const context = {};
-  vm.runInNewContext(block, context);
+  const chart = chartForSong(html);
 
-  const holdIndex = context.chart.findIndex((note) => note.duration > 0);
-  const hold = context.chart[holdIndex];
-  const next = context.chart.slice(holdIndex + 1).find((note) => note.hitAt > hold.hitAt);
+  const holdIndex = chart.findIndex((note) => note.duration > 0);
+  const hold = chart[holdIndex];
+  const next = chart.slice(holdIndex + 1).find((note) => note.hitAt > hold.hitAt);
   assert.ok(hold);
   assert.ok(next.hitAt - (hold.hitAt + hold.duration) >= 120);
 });
@@ -204,11 +227,7 @@ test('standalone build includes the v3.1.1 chart, tuning, audio, and diagnostic 
 
 test('standalone build includes the first-run tutorial and main-round bonus run', async () => {
   const html = await readFile(gameFile, 'utf8');
-  const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\()/)?.[0];
-  assert.ok(block, 'chart setup must be present');
-  const context = {};
-  vm.runInNewContext(block, context);
-  const rewards = context.chart.filter((note) => note.reward);
+  const rewards = chartForSong(html).filter((note) => note.reward);
 
   assert.equal(rewards.length, 7);
   assert.equal(

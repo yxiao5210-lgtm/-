@@ -35,22 +35,43 @@ function renderSongPcm(song) {
   const beatMs = 60_000 / song.bpm;
   for (const note of song.notes) {
     const start = Math.floor(((song.leadInMs + note.beat * beatMs) / 1000) * sampleRate);
-    const seconds = Math.max(.3, (note.durationBeats * beatMs) / 1000);
-    const length = Math.min(samples.length - start, Math.ceil((seconds + .7) * sampleRate));
+    const seconds = Math.max(0.3, (note.durationBeats * beatMs) / 1000);
+    const length = Math.min(samples.length - start, Math.ceil((seconds + 0.7) * sampleRate));
     const frequency = 440 * 2 ** ((note.pitch - 69) / 12);
     for (let offset = 0; offset < length; offset += 1) {
       const time = offset / sampleRate;
-      const attack = Math.min(1, time / .008);
-      const envelope = attack * Math.exp((-3.4 * time) / seconds) * Math.min(1, (seconds + .7 - time) / .08);
-      const tone = Math.sin(2 * Math.PI * frequency * time) + .38 * Math.sin(4 * Math.PI * frequency * time) + .14 * Math.sin(6 * Math.PI * frequency * time);
-      samples[start + offset] += tone * envelope * note.velocity * .18;
+      const attack = Math.min(1, time / 0.008);
+      const envelope =
+        attack * Math.exp((-3.4 * time) / seconds) * Math.min(1, (seconds + 0.7 - time) / 0.08);
+      const tone =
+        Math.sin(2 * Math.PI * frequency * time) +
+        0.38 * Math.sin(4 * Math.PI * frequency * time) +
+        0.14 * Math.sin(6 * Math.PI * frequency * time);
+      samples[start + offset] += tone * envelope * note.velocity * 0.18;
     }
   }
   return samples;
 }
 
 function encode(wavPath, outputPath, codec, bitrate) {
-  const result = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', wavPath, '-ac', '1', '-b:a', bitrate, '-c:a', codec, outputPath], { stdio: 'inherit' });
+  const result = spawnSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-loglevel',
+      'error',
+      '-i',
+      wavPath,
+      '-ac',
+      '1',
+      '-b:a',
+      bitrate,
+      '-c:a',
+      codec,
+      outputPath,
+    ],
+    { stdio: 'inherit' },
+  );
   if (result.status !== 0) throw new Error(`ffmpeg failed while creating ${outputPath}`);
 }
 

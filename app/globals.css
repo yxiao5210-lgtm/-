@@ -467,7 +467,12 @@ button:focus-visible {
 .boot-screen::before {
   inset: 16% -35% 4%;
   transform: perspective(460px) rotateX(58deg);
-  background: repeating-linear-gradient(90deg, #d6faff44 0 24%, #002b8d4d 24.5% 30%, #d6faff44 30.5% 49%);
+  background: repeating-linear-gradient(
+    90deg,
+    #d6faff44 0 24%,
+    #002b8d4d 24.5% 30%,
+    #d6faff44 30.5% 49%
+  );
   box-shadow: 0 0 34px #51edff;
 }
 .boot-screen::after {
@@ -501,7 +506,9 @@ button:focus-visible {
   top: 5%;
   width: 100%;
   text-align: center;
-  text-shadow: 0 3px 0 #2855bb, 0 7px 14px #07176699;
+  text-shadow:
+    0 3px 0 #2855bb,
+    0 7px 14px #07176699;
 }
 .boot-wordmark small {
   color: #bafcff;
@@ -513,7 +520,10 @@ button:focus-visible {
   color: #fff;
   font-size: clamp(41px, 13vw, 64px);
   letter-spacing: 0.1em;
-  text-shadow: 0 4px #f15ba5, 0 8px 0 #5f58d9, 0 12px 16px #04106f99;
+  text-shadow:
+    0 4px #f15ba5,
+    0 8px 0 #5f58d9,
+    0 12px 16px #04106f99;
 }
 .boot-wordmark p {
   margin: 0;
@@ -536,7 +546,9 @@ button:focus-visible {
   height: 28%;
   border: 2px solid #98fbff;
   border-radius: 50%;
-  box-shadow: 0 0 28px #64eaff, inset 0 0 26px #f67bc566;
+  box-shadow:
+    0 0 28px #64eaff,
+    inset 0 0 26px #f67bc566;
 }
 .boot-pink-mascot,
 .boot-key-companion {
@@ -556,7 +568,8 @@ button:focus-visible {
   bottom: 1%;
   width: 63%;
   height: 72%;
-  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse 48% 48% at 50% 52%, #000 70%, transparent 100%);
+  mask-image: radial-gradient(ellipse 48% 48% at 50% 52%, #000 70%, transparent 100%);
 }
 .boot-progress {
   position: absolute;
@@ -609,7 +622,9 @@ button:focus-visible {
   padding: 6px 13px;
   border-radius: 18px;
   background: linear-gradient(120deg, #ff76ac, #8c78ff);
-  box-shadow: inset 0 1px #fff9, 0 3px 7px #081c7999;
+  box-shadow:
+    inset 0 1px #fff9,
+    0 3px 7px #081c7999;
   font-weight: 900;
 }
 @keyframes bootBand {
@@ -639,7 +654,12 @@ button:focus-visible {
   inset: 0;
   pointer-events: none;
   opacity: 0.18;
-  background: repeating-linear-gradient(90deg, transparent 0 24%, #fff 24.5% 25%, transparent 25.5% 50%);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 24%,
+    #fff 24.5% 25%,
+    transparent 25.5% 50%
+  );
 }
 .song-library-screen .resource-bar {
   position: relative;
@@ -693,7 +713,9 @@ button:focus-visible {
   border-radius: 20px;
   padding: 8px 13px;
   background: linear-gradient(120deg, #3b7cff, #08ccec);
-  box-shadow: inset 0 1px #fff9, 0 4px 8px #0754a366;
+  box-shadow:
+    inset 0 1px #fff9,
+    0 4px 8px #0754a366;
   font-weight: 800;
 }
 .library-song-card {

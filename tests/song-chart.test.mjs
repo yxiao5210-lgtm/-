@@ -97,9 +97,8 @@ test('ends the main round with the recorded coin and diamond bonus run', async (
 });
 
 test('builds all catalog songs from one note table each without double notes', async () => {
-  const { createPerformanceChart, getSongChart, getSongDefinition } = await import(
-    '../lib/song-chart.mjs'
-  );
+  const { createPerformanceChart, getSongChart, getSongDefinition } =
+    await import('../lib/song-chart.mjs');
 
   for (const id of ['twinkle', 'ode-to-joy', 'canon']) {
     const song = getSongDefinition(id);
@@ -108,7 +107,10 @@ test('builds all catalog songs from one note table each without double notes', a
     assert.equal(song.id, id);
     assert.equal(new Set(chart.map((note) => note.lane)).size, 4);
     assert.ok(chart.filter((note) => note.duration > 0).length >= 3);
-    assert.equal(chart.some((note) => note.chordId), false);
+    assert.equal(
+      chart.some((note) => note.chordId),
+      false,
+    );
     assert.equal(createPerformanceChart(id).length, chart.length * 4);
     assert.match(song.audio.mp3, new RegExp(`/audio/${id}\\.mp3$`));
   }

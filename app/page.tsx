@@ -24,7 +24,15 @@ import {
 } from '../lib/song-catalog.mjs';
 
 type Phase =
-  'boot' | 'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
+  | 'boot'
+  | 'lobby'
+  | 'tutorial'
+  | 'loading'
+  | 'countdown'
+  | 'playing'
+  | 'paused'
+  | 'failed'
+  | 'results';
 type Resources = {
   hearts: number;
   coins: number;
@@ -374,13 +382,17 @@ export default function Home() {
         }
         setBootStatus('正在整理曲目与谱面');
         mark('catalog');
-        setBootStatus(`正在加载《${song.id === 'twinkle' ? '小星星' : song.id === 'canon' ? '卡农' : '欢乐颂'}》音乐`);
+        setBootStatus(
+          `正在加载《${song.id === 'twinkle' ? '小星星' : song.id === 'canon' ? '卡农' : '欢乐颂'}》音乐`,
+        );
         await prepareEncodedAudio(song);
         if (cancelled) return;
         mark('audio');
         mark('ready');
         setBootStatus('准备完成');
-        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 700 - (performance.now() - startedAt))));
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, Math.max(0, 700 - (performance.now() - startedAt))),
+        );
         if (cancelled) return;
         setBootFading(true);
         await new Promise((resolve) => window.setTimeout(resolve, 300));
@@ -516,8 +528,12 @@ export default function Home() {
               ‹
             </button>
             <h2>
-              {profile.selectedSongId === 'twinkle' ? 1 : profile.selectedSongId === 'ode-to-joy' ? 2 : 3}.{' '}
-              {selectedSong.title}
+              {profile.selectedSongId === 'twinkle'
+                ? 1
+                : profile.selectedSongId === 'ode-to-joy'
+                  ? 2
+                  : 3}
+              . {selectedSong.title}
             </h2>
             <button aria-label="下一首" onClick={() => setPanel('library')}>
               ›
@@ -656,8 +672,16 @@ function BootScreen({
         </div>
       </section>
       <section className="boot-progress" aria-live="polite">
-        <p>正在加载：{status} {progress}%</p>
-        <div aria-label={`加载进度 ${progress}%`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} role="progressbar">
+        <p>
+          正在加载：{status} {progress}%
+        </p>
+        <div
+          aria-label={`加载进度 ${progress}%`}
+          aria-valuemax={100}
+          aria-valuemin={0}
+          aria-valuenow={progress}
+          role="progressbar"
+        >
           <i style={{ width: `${progress}%` }} />
         </div>
         {failure ? (
@@ -743,7 +767,15 @@ function LibraryScreen({
     <main className="song-library-screen" aria-label="曲库">
       <ResourceBar resources={resources} />
       <header className="library-summary">
-        <span>已解锁 {Object.values(profile.songs).filter((_, index) => isSongUnlocked(profile, ['twinkle', 'ode-to-joy', 'canon'][index])).length} / 3</span>
+        <span>
+          已解锁{' '}
+          {
+            Object.values(profile.songs).filter((_, index) =>
+              isSongUnlocked(profile, ['twinkle', 'ode-to-joy', 'canon'][index]),
+            ).length
+          }{' '}
+          / 3
+        </span>
         <b>历史星数 {Object.values(profile.songs).reduce((sum, song) => sum + song.stars, 0)}</b>
       </header>
       <section className="song-list" aria-live="polite">
@@ -794,10 +826,7 @@ function LibraryScreen({
                         开始
                       </button>
                     ) : (
-                      <button
-                        className="song-primary locked-action"
-                        disabled
-                      >
+                      <button className="song-primary locked-action" disabled>
                         累计获得 3 星后解锁
                       </button>
                     )}
