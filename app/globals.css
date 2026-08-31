@@ -608,6 +608,29 @@ button:disabled {
     0 0 4px #fff,
     0 0 11px #50ffd7;
 }
+.hold-tick {
+  position: absolute;
+  z-index: 1;
+  left: 10%;
+  right: 10%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #89ebff44, #efffff, #89ebff44);
+  box-shadow: 0 0 8px #70e8ff;
+  pointer-events: none;
+}
+.hold-tick::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #eaffff;
+  box-shadow: 0 0 7px #67e6ff;
+}
 .tile.holding {
   filter: brightness(1.08);
 }

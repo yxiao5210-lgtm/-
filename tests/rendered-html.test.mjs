@@ -87,6 +87,9 @@ test('matches the recorded black-key geometry and lane-local hit feedback', asyn
   assert.doesNotMatch(source, /<b>\{burst\.kind === 'perfect' \? 'Perfect' : 'Great'\}<\/b>/);
   assert.match(css, /\.tile \{[\s\S]*?left: 0;[\s\S]*?right: 0;[\s\S]*?background: #000;/);
   assert.match(css, /\.tile\.long \{[\s\S]*?linear-gradient\([\s\S]*?180deg/);
+  assert.match(source, /note\.holdTicksMs \?\? \[\]/);
+  assert.match(source, /className="hold-tick"/);
+  assert.match(css, /\.hold-tick \{[\s\S]*?pointer-events: none;/);
   assert.match(css, /\.hit-effect\.hold-complete/);
   assert.match(css, /\.hit-effect-score/);
 });

@@ -971,6 +971,17 @@ function PlayScreen({
                       }
                     >
                       {note.reward && <span className="reward-icon" aria-hidden="true" />}
+                      {(note.holdTicksMs ?? []).map((tickMs) => {
+                        const tickBottom = ((tickMs / FALL_MS) * 100 * 100) / height;
+                        return (
+                          <i
+                            key={tickMs}
+                            className="hold-tick"
+                            style={{ bottom: `${tickBottom}%` }}
+                            aria-hidden="true"
+                          />
+                        );
+                      })}
                       {note.status === 'holding' && <em />}
                     </span>
                   );
