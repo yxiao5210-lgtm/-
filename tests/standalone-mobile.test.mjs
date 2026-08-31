@@ -82,6 +82,7 @@ test('standalone build gives late double notes the low-score judgement', async (
     function currentTime(){return now}
     function fail(reason){failed=reason}
     function setFeedback(value){feedback=value}
+    function showHitEffect(){}
     function tone(){}
     function updateHud(){}
     ${inputRuntime}
@@ -214,4 +215,17 @@ test('standalone build keeps local settings and skins functional without a backe
   assert.match(html, /元气粉/);
   assert.match(html, /夜空蓝/);
   assert.match(html, /theme-midnight/);
+});
+
+test('standalone build reproduces the recorded short, long, and pressed-key feedback', async () => {
+  const html = await readFile(gameFile, 'utf8');
+
+  assert.match(html, /var SHORT_TILE_HEIGHT=25/);
+  assert.match(html, /function tileHeight\(duration\)/);
+  assert.match(html, /function showHitEffect\(lane,kind,points\)/);
+  assert.match(html, /className="hit-effect /);
+  assert.match(html, /\.tile\{[^}]*left:0;right:0;[^}]*background:#000/);
+  assert.match(html, /\.tile\.long\{[^}]*linear-gradient\(180deg/);
+  assert.match(html, /\.hit-effect\.hold-complete/);
+  assert.doesNotMatch(html, />Perfect<|>Great</);
 });

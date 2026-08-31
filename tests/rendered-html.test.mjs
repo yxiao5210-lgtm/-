@@ -76,3 +76,17 @@ test('ships real local song, settings, and skin panels instead of placeholder no
   assert.match(css, /\.theme-midnight/);
   assert.match(css, /\.lobby-modal/);
 });
+
+test('matches the recorded black-key geometry and lane-local hit feedback', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+
+  assert.match(source, /const SHORT_TILE_HEIGHT = 25/);
+  assert.match(source, /className={`hit-effect lane-\$\{effect\.lane\}/);
+  assert.match(source, /judgementStars\(feedback\)/);
+  assert.doesNotMatch(source, /<b>\{burst\.kind === 'perfect' \? 'Perfect' : 'Great'\}<\/b>/);
+  assert.match(css, /\.tile \{[\s\S]*?left: 0;[\s\S]*?right: 0;[\s\S]*?background: #000;/);
+  assert.match(css, /\.tile\.long \{[\s\S]*?linear-gradient\([\s\S]*?180deg/);
+  assert.match(css, /\.hit-effect\.hold-complete/);
+  assert.match(css, /\.hit-effect-score/);
+});

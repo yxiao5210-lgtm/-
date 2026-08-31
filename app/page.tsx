@@ -35,11 +35,18 @@ type Preferences = {
   vibration: boolean;
   theme: 'energy' | 'midnight';
 };
+type HitEffect = {
+  id: number;
+  lane: number;
+  kind: 'perfect' | 'great' | 'late' | 'hold-complete';
+  points: number;
+};
 
 const LANES = [0, 1, 2, 3];
 const KEY_LANES: Record<string, number> = { d: 0, f: 1, j: 2, k: 3 };
 const FALL_MS = 3500;
 const TARGET_Y = 83;
+const SHORT_TILE_HEIGHT = 25;
 const RUN_CHART = createPerformanceChart();
 const RUN_END_MS = SONG_END_MS * 4;
 const DEFAULT_RESOURCES: Resources = {
@@ -193,6 +200,13 @@ function stopAudio() {
 }
 function vibrate(pattern: number | number[]) {
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(pattern);
+}
+
+function judgementStars(feedback: string) {
+  if (feedback === 'Perfect' || feedback === '长键完成') return 3;
+  if (feedback === 'Great') return 2;
+  if (feedback === '稍晚') return 1;
+  return 0;
 }
 
 declare global {
@@ -500,7 +514,7 @@ function PlayScreen({
   const [elapsed, setElapsed] = useState(0);
   const [countdown, setCountdown] = useState(3);
   const [feedback, setFeedback] = useState('准备');
-  const [burst, setBurst] = useState<{ id: number; kind: 'perfect' | 'great' } | null>(null);
+  const [hitEffects, setHitEffects] = useState<HitEffect[]>([]);
   const [failedLane, setFailedLane] = useState<number | null>(null);
   const [soundPrompt, setSoundPrompt] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -600,6 +614,17 @@ function PlayScreen({
     },
     [preferences.vibration, setPhase],
   );
+  const showHitEffect = useCallback((lane: number, kind: HitEffect['kind'], points: number) => {
+    const id = performance.now() + lane;
+    setHitEffects((current) => [
+      ...current.filter((effect) => effect.lane !== lane),
+      { id, lane, kind, points },
+    ]);
+    window.setTimeout(
+      () => setHitEffects((current) => current.filter((effect) => effect.id !== id)),
+      300,
+    );
+  }, []);
   const recordResult = useCallback(
     (result: HitResult, lane: number, timeMs: number) => {
       const note = result.noteId
@@ -626,7 +651,14 @@ function PlayScreen({
       if (result.kind === 'perfect' || result.kind === 'great') {
         const kind = result.kind;
         setFeedback(kind === 'perfect' ? 'Perfect' : 'Great');
-        setBurst({ id: performance.now(), kind });
+        const lanes = result.chordId
+          ? game
+              .getState()
+              .notes.filter((candidate) => candidate.chordId === result.chordId)
+              .map((candidate) => candidate.lane)
+          : [lane];
+        for (const effectLane of lanes)
+          showHitEffect(effectLane, kind, Math.max(1, (result.points ?? 3) / lanes.length));
         if (preferences.vibration)
           vibrate(
             kind === 'perfect'
@@ -636,6 +668,7 @@ function PlayScreen({
         if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'late') {
         setFeedback('稍晚');
+        showHitEffect(lane, 'late', result.points ?? 1);
         if (preferences.sound) playTapFeedback();
       } else if (result.kind === 'chord-pending') {
         setFeedback('双键');
@@ -643,11 +676,13 @@ function PlayScreen({
       } else if (result.kind === 'hold-start') {
         setFeedback('保持');
         if (preferences.sound) playTapFeedback();
-      } else if (result.kind === 'hold-complete') setFeedback('长键完成');
-      else if (result.kind === 'miss')
+      } else if (result.kind === 'hold-complete') {
+        setFeedback('长键完成');
+        showHitEffect(lane, 'hold-complete', result.points ?? 5);
+      } else if (result.kind === 'miss')
         failRun(lane, game.getState().failureType === 'hold-released-early' ? '松开太早' : 'Miss');
     },
-    [failRun, game, preferences.sound, preferences.vibration, updateResources],
+    [failRun, game, preferences.sound, preferences.vibration, showHitEffect, updateResources],
   );
 
   const commitResults = useCallback(() => {
@@ -729,7 +764,10 @@ function PlayScreen({
           failRun(missed?.lane ?? null, '漏键');
           return;
         }
-        if (result.kind === 'hold-complete') setFeedback('长键完成');
+        if (result.kind === 'hold-complete') {
+          const completed = game.getState().notes.find((note) => note.id === result.noteId);
+          recordResult(result, completed?.lane ?? 0, time);
+        }
         if (
           time >= RUN_END_MS &&
           game.getState().notes.every((note) => note.status === 'hit' || note.status === 'missed')
@@ -743,7 +781,7 @@ function PlayScreen({
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [commitResults, failRun, game, phase, playFrom, setPhase]);
+  }, [commitResults, failRun, game, phase, playFrom, recordResult, setPhase]);
 
   const pressLane = useCallback(
     (lane: number) => {
@@ -834,7 +872,6 @@ function PlayScreen({
   };
   const state = game.getState();
   const currentStage = Math.min(3, Math.floor(elapsed / SONG_END_MS));
-  const mainProgress = Math.min(1, elapsed / SONG_END_MS);
   const showBonus =
     phase === 'playing' && elapsed >= FIRST_REWARD_AT - FALL_MS && elapsed < SONG_END_MS;
   const showPerfectRun =
@@ -870,8 +907,8 @@ function PlayScreen({
           <strong>{state.combo}</strong>
           <span>{feedback}</span>
           {currentStage === 0
-            ? [1 / 3, 2 / 3, 1].map((threshold) => (
-                <i key={threshold} className={mainProgress >= threshold ? 'lit' : ''} />
+            ? [1, 2, 3].map((star) => (
+                <i key={star} className={judgementStars(feedback) >= star ? 'lit' : ''} />
               ))
             : [1, 2, 3].map((crown) => (
                 <i key={crown} className={`crown ${currentStage >= crown ? 'lit' : ''}`} />
@@ -919,7 +956,9 @@ function PlayScreen({
                 .map((note) => {
                   const top = TARGET_Y - ((note.hitAt - elapsed) / FALL_MS) * 105;
                   if (top < -40 || top > 125) return null;
-                  const height = note.duration ? 15 + (note.duration / FALL_MS) * 105 : 13.5;
+                  const height = note.duration
+                    ? SHORT_TILE_HEIGHT + (note.duration / FALL_MS) * 100
+                    : SHORT_TILE_HEIGHT;
                   return (
                     <span
                       key={note.id}
@@ -941,14 +980,19 @@ function PlayScreen({
           ))}
           <div className="hit-line" />
         </div>
-        {burst && (
-          <div key={burst.id} className={`judgement-burst ${burst.kind}`}>
-            <b>{burst.kind === 'perfect' ? 'Perfect' : 'Great'}</b>
-            {Array.from({ length: burst.kind === 'perfect' ? 12 : 6 }, (_, index) => (
-              <i key={index} style={{ '--particle': index } as React.CSSProperties} />
-            ))}
-          </div>
-        )}
+        {hitEffects.map((effect) => (
+          <span
+            key={effect.id}
+            className={`hit-effect lane-${effect.lane} ${effect.kind}`}
+            aria-hidden="true"
+          >
+            <span className="hit-effect-score">+{effect.points}</span>
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        ))}
         {showPerfectRun && <div className="perfect-run">完美演奏!!</div>}
         {phase === 'tutorial' && (
           <div className="modal-shade tutorial-shade">
