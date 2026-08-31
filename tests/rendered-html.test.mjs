@@ -14,7 +14,7 @@ async function render() {
   );
 }
 
-test('server-renders the playable Chinese rhythm-game lobby and share metadata', async () => {
+test('server-renders the first-open loading shell and share metadata', async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /^text\/html\b/i);
@@ -23,9 +23,8 @@ test('server-renders the playable Chinese rhythm-game lobby and share metadata',
   assert.match(html, /<html lang="zh-CN">/);
   assert.match(html, /<title>欢乐键旅 · H5 钢琴节奏游戏<\/title>/);
   assert.match(html, /<h1>欢乐键旅<\/h1>/);
-  assert.match(html, /<button class="start-button">开始演奏<\/button>/);
-  assert.match(html, /体力 <b>∞<\/b>/);
-  assert.match(html, /alt="粉色音乐吉祥物"/);
+  assert.match(html, /<main class="boot-screen/);
+  assert.match(html, /正在加载：/);
   assert.match(html, /src="\/assets\/melody-mascot-final\.webp"/);
   assert.doesNotMatch(html, /\/_next\/image\?/);
   assert.match(html, /property="og:image" content="http:\/\/localhost:3000\/og.png"/);
@@ -88,6 +87,19 @@ test('ships a full-screen local song library with preview, recommendations, and 
   assert.match(source, /stopPreview/);
   assert.match(css, /\.song-library-screen/);
   assert.match(css, /safe-area-inset-bottom/);
+});
+
+test('ships a real first-open loading screen with retry and silent-practice exits', async () => {
+  const source = await readFile(new URL('../app/page.tsx', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../app/globals.css', import.meta.url), 'utf8');
+
+  assert.match(source, /BootScreen/);
+  assert.match(source, /v0\.4\.0/);
+  assert.match(source, /正在加载：/);
+  assert.match(source, /无声练习/);
+  assert.match(source, /重新尝试/);
+  assert.match(css, /\.boot-screen/);
+  assert.match(css, /\.boot-progress/);
 });
 
 test('matches the recorded black-key geometry and lane-local hit feedback', async () => {

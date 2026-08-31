@@ -2,7 +2,12 @@
 
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createAudioClock, shouldEnterPlay } from '../lib/audio-clock.mjs';
+import {
+  classifyPreloadFailure,
+  createAudioClock,
+  getBootProgress,
+  shouldEnterPlay,
+} from '../lib/audio-clock.mjs';
 import { createGameEngine, GAMEPLAY_TUNING, type HitResult } from '../lib/game-engine.mjs';
 import { restoreResources } from '../lib/resource-state.mjs';
 import {
@@ -15,10 +20,11 @@ import {
   createSongProfile,
   getSongsForTab,
   isSongUnlocked,
+  selectPlayableSong,
 } from '../lib/song-catalog.mjs';
 
 type Phase =
-  'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
+  'boot' | 'lobby' | 'tutorial' | 'loading' | 'countdown' | 'playing' | 'paused' | 'failed' | 'results';
 type Resources = {
   hearts: number;
   coins: number;
@@ -125,6 +131,17 @@ function waitForAudio(audio: HTMLAudioElement, source: string) {
   });
 }
 
+function waitForImage(source: string) {
+  return new Promise<void>((resolve) => {
+    const image = new window.Image();
+    const finish = () => resolve();
+    image.addEventListener('load', finish, { once: true });
+    image.addEventListener('error', finish, { once: true });
+    image.src = source;
+    if (image.complete) finish();
+  });
+}
+
 async function prepareEncodedAudio(song: SongDefinition) {
   const audio = getSharedAudio();
   let lastError = new Error('没有可用音频');
@@ -214,13 +231,19 @@ declare global {
 }
 
 export default function Home() {
-  const [phase, setPhase] = useState<Phase>('lobby');
+  const [phase, setPhase] = useState<Phase>('boot');
   const [resources, setResources] = useState<Resources>(DEFAULT_RESOURCES);
   const [notice, setNotice] = useState('这里是世界频道，和世界好友畅聊吧');
   const [finalScore, setFinalScore] = useState(0);
   const [panel, setPanel] = useState<LobbyPanel>(null);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [profile, setProfile] = useState<SongProfile>(() => createSongProfile(undefined, 0));
+  const [profileReady, setProfileReady] = useState(false);
+  const [bootCompleted, setBootCompleted] = useState<Set<string>>(() => new Set());
+  const [bootStatus, setBootStatus] = useState('正在读取本地进度');
+  const [bootFailure, setBootFailure] = useState<'timeout' | 'audio' | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const [bootFading, setBootFading] = useState(false);
 
   useEffect(() => {
     const savedText = localStorage.getItem('joyful-keys-resources');
@@ -249,7 +272,10 @@ export default function Home() {
     }
     const restored = createSongProfile(savedProfile, legacyBest);
     localStorage.setItem(SONG_PROFILE_KEY, JSON.stringify(restored));
-    const frame = requestAnimationFrame(() => setProfile(restored));
+    const frame = requestAnimationFrame(() => {
+      setProfile(restored);
+      setProfileReady(true);
+    });
     return () => cancelAnimationFrame(frame);
   }, []);
 
@@ -319,6 +345,69 @@ export default function Home() {
       },
     }));
   };
+  useEffect(() => {
+    if (phase !== 'boot' || !profileReady) return;
+    let cancelled = false;
+    const startedAt = performance.now();
+    const mark = (stage: string) => {
+      if (!cancelled) setBootCompleted((current) => new Set([...current, stage]));
+    };
+    const finish = async () => {
+      try {
+        setBootStatus('正在读取本地进度');
+        mark('storage');
+        setBootStatus('正在准备大厅画面');
+        await Promise.all([
+          waitForImage('/assets/melody-mascot-final.webp'),
+          waitForImage('/assets/loading-key-companion.webp'),
+        ]);
+        if (cancelled) return;
+        mark('ui');
+        const playableSongId = selectPlayableSong(profile, profile.selectedSongId);
+        const song = getSongDefinition(playableSongId);
+        if (playableSongId !== profile.selectedSongId) {
+          setProfile((current) => {
+            const next = { ...current, selectedSongId: playableSongId };
+            localStorage.setItem(SONG_PROFILE_KEY, JSON.stringify(next));
+            return next;
+          });
+        }
+        setBootStatus('正在整理曲目与谱面');
+        mark('catalog');
+        setBootStatus(`正在加载《${song.id === 'twinkle' ? '小星星' : song.id === 'canon' ? '卡农' : '欢乐颂'}》音乐`);
+        await prepareEncodedAudio(song);
+        if (cancelled) return;
+        mark('audio');
+        mark('ready');
+        setBootStatus('准备完成');
+        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 700 - (performance.now() - startedAt))));
+        if (cancelled) return;
+        setBootFading(true);
+        await new Promise((resolve) => window.setTimeout(resolve, 300));
+        if (!cancelled) setPhase('lobby');
+      } catch (error) {
+        if (!cancelled) {
+          setBootFailure(classifyPreloadFailure(error).kind);
+          setBootStatus('音乐资源暂时不可用');
+        }
+      }
+    };
+    void finish();
+    return () => {
+      cancelled = true;
+    };
+  }, [bootAttempt, phase, profile, profileReady]);
+
+  const retryBoot = () => {
+    setBootCompleted(new Set());
+    setBootFailure(null);
+    setBootFading(false);
+    setBootAttempt((attempt) => attempt + 1);
+  };
+  const enterSilentPractice = () => {
+    setNotice('当前音乐资源不可用，已进入无声练习');
+    setPhase('lobby');
+  };
   const startSong = (songId: string) => {
     if (!isSongUnlocked(profile, songId)) return;
     const song = getSongDefinition(songId);
@@ -328,6 +417,18 @@ export default function Home() {
     setPhase(localStorage.getItem(TUTORIAL_KEY) === '1' ? 'loading' : 'tutorial');
   };
   const startRun = () => startSong(profile.selectedSongId);
+
+  if (phase === 'boot')
+    return (
+      <BootScreen
+        fading={bootFading}
+        failure={bootFailure}
+        onRetry={retryBoot}
+        onSilentPractice={enterSilentPractice}
+        progress={getBootProgress(bootCompleted)}
+        status={bootStatus}
+      />
+    );
 
   if (phase !== 'lobby')
     return (
@@ -503,6 +604,72 @@ export default function Home() {
               )}
             </section>
           </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function BootScreen({
+  progress,
+  status,
+  failure,
+  fading,
+  onRetry,
+  onSilentPractice,
+}: {
+  progress: number;
+  status: string;
+  failure: 'timeout' | 'audio' | null;
+  fading: boolean;
+  onRetry: () => void;
+  onSilentPractice: () => void;
+}) {
+  return (
+    <main className={`boot-screen ${fading ? 'boot-fading' : ''}`} aria-label="欢乐键旅加载中">
+      <p className="boot-version">v0.4.0</p>
+      <section className="boot-stage">
+        <div className="boot-wordmark">
+          <small>原创节奏演奏</small>
+          <h1>欢乐键旅</h1>
+          <p>轻触每一颗到站的琴键</p>
+        </div>
+        <div className="boot-characters" aria-hidden="true">
+          <Image
+            alt=""
+            className="boot-pink-mascot"
+            height={933}
+            priority
+            src="/assets/melody-mascot-final.webp"
+            unoptimized
+            width={700}
+          />
+          <Image
+            alt=""
+            className="boot-key-companion"
+            height={768}
+            priority
+            src="/assets/loading-key-companion.webp"
+            unoptimized
+            width={512}
+          />
+        </div>
+      </section>
+      <section className="boot-progress" aria-live="polite">
+        <p>正在加载：{status} {progress}%</p>
+        <div aria-label={`加载进度 ${progress}%`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} role="progressbar">
+          <i style={{ width: `${progress}%` }} />
+        </div>
+        {failure ? (
+          <div className="boot-error">
+            <b>{failure === 'timeout' ? '音乐加载超时' : '音乐加载失败'}</b>
+            <div>
+              <button onClick={onRetry}>重新尝试</button>
+              <button onClick={onSilentPractice}>无声练习</button>
+            </div>
+          </div>
+        ) : (
+          <small>请合理安排游戏时间</small>
         )}
       </section>
     </main>

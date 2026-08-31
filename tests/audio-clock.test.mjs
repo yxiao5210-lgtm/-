@@ -82,3 +82,14 @@ test('enters interactive play one miss window before countdown target', async ()
   assert.equal(shouldEnterPlay(180, 180), true);
   assert.equal(shouldEnterPlay(-1, 180), true);
 });
+
+test('calculates weighted boot progress and identifies an eight-second timeout', async () => {
+  const { getBootProgress, classifyPreloadFailure } = await import('../lib/audio-clock.mjs');
+
+  assert.equal(getBootProgress(new Set(['storage', 'ui', 'catalog'])), 55);
+  assert.equal(getBootProgress(new Set(['storage', 'ui', 'catalog', 'audio', 'ready'])), 100);
+  assert.deepEqual(classifyPreloadFailure(new Error('加载超时 /audio/twinkle.mp3')), {
+    kind: 'timeout',
+    retryable: true,
+  });
+});
