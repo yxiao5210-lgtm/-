@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-test('the first eight bars deterministically contain thirty melody notes', async () => {
+test('the first eight bars merge repeated lead taps into twenty-eight melody notes', async () => {
   const { ODE_TO_JOY_NOTES } = await import('../lib/song-chart.mjs');
   const firstEightBars = ODE_TO_JOY_NOTES.filter((note) => note.beat < 32);
 
-  assert.equal(firstEightBars.length, 30);
+  assert.equal(firstEightBars.length, 28);
   assert.deepEqual(
     firstEightBars.slice(0, 4).map(({ pitch, beat }) => ({ pitch, beat })),
     [
@@ -17,14 +17,15 @@ test('the first eight bars deterministically contain thirty melody notes', async
   );
 });
 
-test('one note table creates a complete four-lane chart with holds and double notes', async () => {
+test('one note table creates a complete four-lane chart with single-press short notes', async () => {
   const { ODE_TO_JOY_CHART, ODE_TO_JOY_NOTES, SONG_END_MS } = await import('../lib/song-chart.mjs');
 
   assert.ok(ODE_TO_JOY_NOTES.length > 50);
   assert.equal(new Set(ODE_TO_JOY_CHART.map((note) => note.lane)).size, 4);
   assert.ok(ODE_TO_JOY_CHART.filter((note) => note.duration > 0).length >= 3);
-  assert.ok(
-    new Set(ODE_TO_JOY_CHART.filter((note) => note.chordId).map((note) => note.chordId)).size >= 3,
+  assert.equal(
+    ODE_TO_JOY_CHART.some((note) => note.chordId),
+    false,
   );
   assert.ok(SONG_END_MS > ODE_TO_JOY_CHART.at(-1).hitAt);
   assert.deepEqual(
@@ -34,6 +35,8 @@ test('one note table creates a complete four-lane chart with holds and double no
 
   for (const [index, note] of ODE_TO_JOY_CHART.entries()) {
     if (note.duration <= 0) continue;
+    const previous = ODE_TO_JOY_CHART[index - 1];
+    assert.ok(!previous || previous.lane !== note.lane || note.hitAt - previous.hitAt > 500);
     const next = ODE_TO_JOY_CHART.slice(index + 1).find(
       (candidate) => candidate.hitAt > note.hitAt,
     );
@@ -58,10 +61,9 @@ test('builds a main round followed by three isolated crown rounds', async () => 
   assert.equal(chart.length, ODE_TO_JOY_CHART.length * 4);
   assert.deepEqual([...new Set(chart.map((note) => note.stage))], [0, 1, 2, 3]);
   assert.equal(chart[ODE_TO_JOY_CHART.length].hitAt, ODE_TO_JOY_CHART[0].hitAt + SONG_END_MS);
-  const firstChordIndex = ODE_TO_JOY_CHART.findIndex((note) => note.chordId);
-  assert.notEqual(
-    chart[firstChordIndex].chordId,
-    chart[firstChordIndex + ODE_TO_JOY_CHART.length].chordId,
+  assert.equal(
+    chart.some((note) => note.chordId),
+    false,
   );
 });
 

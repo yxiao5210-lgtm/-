@@ -5,6 +5,24 @@ import vm from 'node:vm';
 
 const gameFile = new URL('../交付文件/欢乐键旅-单文件版.html', import.meta.url);
 
+test('standalone chart needs one press per short note and no lead tap for a hold', async () => {
+  const html = await readFile(gameFile, 'utf8');
+  const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\(\))/)?.[0];
+  assert.ok(block, 'chart setup must be present');
+  const context = {};
+  vm.runInNewContext(block, context);
+
+  assert.equal(
+    context.chart.some((note) => note.chordId),
+    false,
+  );
+  for (const [index, note] of context.chart.entries()) {
+    if (note.duration <= 0) continue;
+    const previous = context.chart[index - 1];
+    assert.ok(!previous || previous.lane !== note.lane || note.hitAt - previous.hitAt > 500);
+  }
+});
+
 test('standalone build leaves recovery time after long notes', async () => {
   const html = await readFile(gameFile, 'utf8');
   const block = html.match(/var chart=\[[\s\S]*?(?=\s*function load\()/)?.[0];
